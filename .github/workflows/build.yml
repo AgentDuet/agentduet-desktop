@@ -98,6 +98,8 @@ jobs:
       ARTIFACT: ${{ inputs.edition == 'recorder' && 'agentduet-recorder' || inputs.edition == 'ai' && 'agentduet-ai' || inputs.edition == 'team' && 'agentduet-team' || 'agentduet-desktop' }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false  # nothing after checkout uses git; keeps the token off disk
 
       - uses: actions/setup-python@v5
         with:

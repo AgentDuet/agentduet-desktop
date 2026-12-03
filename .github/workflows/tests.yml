@@ -12,6 +12,8 @@ on:
   push:
     branches: ["**"]
   pull_request:
+  # The merge queue's test commits: `tests` is a required check, so the queue waits for it.
+  merge_group:
 
 # A second push supersedes the first: nobody needs the result for a commit already replaced.
 concurrency:
@@ -28,6 +30,8 @@ jobs:
     timeout-minutes: 10          # these take about a minute; ten is "something has hung"
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false  # nothing after checkout uses git; keeps the token off disk
 
       - uses: actions/setup-python@v5
         with:
