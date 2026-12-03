@@ -48,6 +48,8 @@ jobs:
             os: macos-26         # Apple silicon and the macOS 26 SDK, as macos-shell.yml
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false  # nothing after checkout uses git; keeps the token off disk
 
       - uses: github/codeql-action/init@v4
         with:
