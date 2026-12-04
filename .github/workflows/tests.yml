@@ -10,7 +10,10 @@ name: tests
 
 on:
   push:
-    branches: ["**"]
+    # NOT THE MERGE QUEUE'S BRANCHES (2026-12-04): merge_group already tests them, and a push run
+    # there shares the concurrency group below with the merge_group run and cancelled it, so the
+    # queue saw `tests` as failed and dropped the pull request (#41, 49 seconds in).
+    branches: ["**", "!gh-readonly-queue/**"]
   pull_request:
   # The merge queue's test commits: `tests` is a required check, so the queue waits for it.
   merge_group:

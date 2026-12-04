@@ -14,7 +14,9 @@ on:
   push:
     # BRANCHES ONLY: a release's tags point at a commit this already checked, and three tags
     # meant three more macOS runs for nothing (2026-10-20).
-    branches: ["**"]
+    # Not the merge queue's branches either: the pull request's own branch already built these
+    # changes, and each queue entry would cost another macOS run. This build isn't required.
+    branches: ["**", "!gh-readonly-queue/**"]
     paths:
       - "macos/**"
       - "packaging/make-macos-app.sh"
