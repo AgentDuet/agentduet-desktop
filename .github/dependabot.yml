@@ -11,13 +11,14 @@ updates:
     groups:
       github-actions:
         patterns: ['*']
+  # PIP: SECURITY FIXES ONLY (2026-12-04). requirements.txt is the macOS build lock, solved as a
+  # whole by packaging/lock.sh (uv pip compile, on an Apple-silicon Mac). Dependabot doesn't read
+  # uv's lock format, so its version updates bumped pins one by one into a set that can't be
+  # installed (#42: websockets 17.4 against agentduet's <16, tenacity 9.2.1 against google-genai's
+  # <9.2.0). A limit of 0 turns version updates off; security updates still open as alerts come
+  # in. Take version updates with `packaging/lock.sh --upgrade` instead.
   - package-ecosystem: pip
     directory: /
     schedule:
       interval: weekly
-    cooldown:
-      default-days: 7
-    open-pull-requests-limit: 5
-    groups:
-      pip:
-        patterns: ['*']
+    open-pull-requests-limit: 0
