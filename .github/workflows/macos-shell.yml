@@ -33,7 +33,7 @@ jobs:
     runs-on: macos-26         # Apple silicon, and the only image with the macOS 26 SDK
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false  # nothing after checkout uses git; keeps the token off disk
 
@@ -86,7 +86,7 @@ jobs:
           test -x "$APP/Contents/MacOS/$EXE"
           echo "ok: $EXE"
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: macos-shell-unsigned
           path: macos/.build/release/AgentDuetShell
