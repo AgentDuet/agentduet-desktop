@@ -55,11 +55,16 @@ jobs:
       - name: Attach to the release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # INPUTS THROUGH env:, NEVER ${{ }} INSIDE run: (zizmor template-injection, 2026-12-04).
+          # Expanded into the script, a tag or platform list containing quotes or $( ) would run as
+          # shell with this job's write token. As variables, they stay data.
+          PLATFORMS: ${{ inputs.platforms }}
+          TAG: ${{ inputs.tag }}
         run: |
           set -euo pipefail
           shopt -s nullglob
           FILES=()
-          want() { [[ ",${{ inputs.platforms }}," == *",$1,"* ]]; }
+          want() { [[ ",$PLATFORMS," == *",$1,"* ]]; }
           if want macos; then for f in artifacts/*/*.dmg; do FILES+=("$f"); done; fi
           # PyInstaller writes into dist-bin/, and the artifact preserves that — so the binary
           # is one level deeper than the artifact name suggests. Globbed rather than spelled
@@ -77,5 +82,5 @@ jobs:
           done
           [ ${#FILES[@]} -gt 0 ] || { echo "::error::nothing to attach"; exit 1; }
           printf 'attaching: %s\n' "${FILES[@]}"
-          gh release upload "${{ inputs.tag }}" "${FILES[@]}" --clobber \
-            --repo "${{ github.repository }}"
+          gh release upload "$TAG" "${FILES[@]}" --clobber \
+            --repo "$GITHUB_REPOSITORY"
