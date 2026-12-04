@@ -221,7 +221,7 @@ jobs:
             echo "::error::the recorder reports an AI component"; exit 1
           fi
           "$BIN" run --headless --no-channel > run.log 2>&1 &
-          for i in $(seq 1 30); do
+          for _ in $(seq 1 30); do   # wait up to 30s; the counter itself is unused
             grep -q "Owner site: http" run.log 2>/dev/null && break
             sleep 1
           done
@@ -299,7 +299,7 @@ jobs:
           # on a too-old SDK, and no assertion here touched it. A binary that cannot boot the
           # daemon is not a build worth signing, let alone shipping, and only running it knows.
           "$BIN" run --headless --no-channel > run.log 2>&1 &
-          for i in $(seq 1 30); do
+          for _ in $(seq 1 30); do   # wait up to 30s; the counter itself is unused
             grep -q "Owner site: http" run.log 2>/dev/null && break
             sleep 1
           done
