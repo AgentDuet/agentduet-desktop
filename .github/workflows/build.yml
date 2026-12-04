@@ -97,11 +97,11 @@ jobs:
       APP_NAME: ${{ inputs.edition == 'recorder' && 'AgentDuet Recorder' || inputs.edition == 'ai' && 'AgentDuet AI' || inputs.edition == 'team' && 'AgentDuet Team' || 'AgentDuet Desktop' }}
       ARTIFACT: ${{ inputs.edition == 'recorder' && 'agentduet-recorder' || inputs.edition == 'ai' && 'agentduet-ai' || inputs.edition == 'team' && 'agentduet-team' || 'agentduet-desktop' }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false  # nothing after checkout uses git; keeps the token off disk
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"      # the floor the SDK requires
 
@@ -564,7 +564,7 @@ jobs:
       # paths in one step because neither cost anything extra. Since macOS went --onedir,
       # `dist-bin/agentduet-desktop` there is a 241 MB DIRECTORY rather than a file, so a shared
       # path would upload the whole unpacked tree alongside the DMG that already contains it.
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: runner.os == 'macOS'
         with:
           name: ${{ env.ARTIFACT }}-${{ matrix.name }}
@@ -574,7 +574,7 @@ jobs:
       # A GLOB, because Windows emits `agentduet-desktop.exe` and Linux `agentduet-desktop`.
       # Both are onefile (the spec only branches to onedir on darwin), so this stays one file
       # per platform rather than the 241 MB tree the macOS branch above exists to avoid.
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: runner.os != 'macOS'
         with:
           name: agentduet-desktop-${{ matrix.name }}
