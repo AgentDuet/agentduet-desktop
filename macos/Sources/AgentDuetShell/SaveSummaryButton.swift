@@ -12,7 +12,6 @@ struct SaveSummaryButton: View {
     }
 
     @MainActor private static func save(_ text: String) {
-        // Capture before the panel opens: polling may replace the person's brief while it is up.
         guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
         let panel = NSSavePanel()
         panel.title = "Save Summary"
