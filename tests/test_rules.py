@@ -2380,7 +2380,9 @@ def test_release_ships_the_native_shell() -> None:
     # that build was never shipped and cost a third of a release's macOS minutes.
     ok("a tag push does not start a build", "tags:" not in wf and "\n  push:" not in wf)
     shell = (pathlib.Path(__file__).parent.parent / ".github" / "workflows" / "macos-shell.yml").read_text()
-    ok("nor the shell's compile check", 'branches: ["**"]' in shell)
+    # Branches only (a list starting with "**"), so no tag runs it. The list may go on to exclude
+    # branches: the merge queue's gh-readonly-queue/** is excluded since 2026-12-04.
+    ok("nor the shell's compile check", 'branches: ["**"' in shell and "\n    tags:" not in shell)
     # THE TRAP. workflow_dispatch input defaults do NOT apply to a `push` event, and the release
     # trigger IS a tag push — so `inputs.shell` is EMPTY there. Gated `== 'native'` the shell
     # steps are skipped on every release while the default claims otherwise: a build that looks
