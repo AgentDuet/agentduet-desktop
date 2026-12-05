@@ -7525,6 +7525,8 @@ def test_build_lock_and_floor() -> None:
     ok("THE LICENCES SHIP INSIDE THE APP: LICENSE, NOTICE and a third-party file from this build",
        "Include the licences (macOS)" in build and 'cp LICENSE "$R/LICENSE"' in build
        and "THIRD-PARTY-NOTICES.txt" in build)
+    ok("and the Python runtime's own licence, which pip-licenses doesn't list",
+       '"$R/PYTHON-LICENSE.txt"' in build and 'test -s "$R/PYTHON-LICENSE.txt"' in build)
     rec_notice = (root / "packaging/NOTICE.recorder").read_text()
     ok("and the recorder's NOTICE names no model",
        not _re.search(r"(?i)gemma|qwen|decider|llama|onnx|tokenizers|\bAI\b|model", rec_notice), rec_notice)
