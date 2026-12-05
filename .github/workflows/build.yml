@@ -69,6 +69,13 @@ jobs:
           - os: macos-26
             name: macos-arm64
     runs-on: ${{ matrix.os }}
+    # THE SIGNING SECRETS LIVE IN THE `release` ENVIRONMENT, WHICH ONLY `main` MAY USE (2026-12-05).
+    # As repository secrets, any workflow on any branch could read the Developer ID certificate:
+    # anyone with write access could push a branch whose workflow printed it. A build from
+    # another branch takes `unsigned` (no secrets, no branch rule) and makes an unsigned DMG, as
+    # a fork's build does. Editing this line on a branch doesn't help: GitHub refuses `release`
+    # to any ref but `main`.
+    environment: ${{ github.ref == 'refs/heads/main' && 'release' || 'unsigned' }}
     # BASH ON ALL THREE, or nothing here runs on Windows: GitHub defaults `run:` to PowerShell
     # there, and every step in this file is a bash script. Git Bash is preinstalled on the
     # Windows image, so this is a one-line fix rather than a rewrite of the job.
