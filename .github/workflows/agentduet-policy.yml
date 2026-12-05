@@ -22,3 +22,4 @@ jobs:
       python_version: "3.12"
       setup_command: "pip install ."
       test_command: "python -m compileall -q src tests entry.py"
+      licence_exceptions: "pkg:pypi/pyinstaller, pkg:pypi/pyinstaller-hooks-contrib"
