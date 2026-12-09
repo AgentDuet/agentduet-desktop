@@ -2702,8 +2702,8 @@ def test_a_model_s_own_tool_call_syntax_is_parsed() -> None:
     eq("gemma's native call runs the tool, with numbers as numbers",
        parse("<|tool_call>call:list_calls{days:7}<tool_call|>"), [("list_calls", {"days": 7})])
     eq("its fenced strings arrive as strings",
-       parse('<|tool_call>call:read_messages{who:<|"|>+6594378817<|"|>,limit:20}<tool_call|>'),
-       [("read_messages", {"who": "+6594378817", "limit": 20})])
+       parse('<|tool_call>call:read_messages{who:<|"|>+6598880003<|"|>,limit:20}<tool_call|>'),
+       [("read_messages", {"who": "+6598880003", "limit": 20})])
     eq("a name that is not a registered tool is still not a call",
        parse("<|tool_call>call:no_such_tool{x:1}<tool_call|>"), [])
     eq("a withheld tool cannot be reached this way either",
@@ -2949,7 +2949,7 @@ def test_a_reply_finds_the_person_it_was_shown() -> None:
         secretary_tools.SESSIONS.write_text(_json.dumps({
             "d7553b51-6567-11f1-a64a-a9511a89ac64": {"network": "DDUET",
                                                      "display": "Stanley Leong"},
-            "6596918851": {"network": "WA", "display": ""},
+            "6598880001": {"network": "WA", "display": ""},
         }))
         # `read_messages` names people by their display hint, because on DDUET the identity is
         # an account uid and a summary full of uuids is unreadable. `reply_to` then looked that
@@ -2961,7 +2961,7 @@ def test_a_reply_finds_the_person_it_was_shown() -> None:
         eq("case does not matter", secretary_tools.resolve_asker("stanley leong")[0],
            "d7553b51-6567-11f1-a64a-a9511a89ac64")
         eq("an identifier still works",
-           secretary_tools.resolve_asker("6596918851")[0], "6596918851")
+           secretary_tools.resolve_asker("6598880001")[0], "6598880001")
         # An UNKNOWN name passes through: writing to someone never seen is deliberately allowed.
         eq("an unknown name is not rejected",
            secretary_tools.resolve_asker("Nobody Yet")[0], "Nobody Yet")
@@ -3054,8 +3054,8 @@ def test_a_person_is_a_number_not_a_direction() -> None:
        '"outgoing": outgoing,' in (src / "calls.py").read_text())
 
     # ROWS ALREADY WRITTEN THE OLD WAY MUST MERGE, not sit stranded beside the fixed ones.
-    for raw, want in (("from +6591234567", "+6591234567"), ("to +6596918851", "+6596918851"),
-                      ("+6596918851", "+6596918851"), ("", "?"), ("?", "?")):
+    for raw, want in (("from +6591234567", "+6591234567"), ("to +6598880001", "+6598880001"),
+                      ("+6598880001", "+6598880001"), ("", "?"), ("?", "?")):
         eq(f"{raw!r} belongs to {want}", _c.person_of({"caller": raw}), want)
     rows = [{"caller": "+65900"}, {"caller": "to +65900"}, {"caller": "from +65900"}]
     import unittest.mock as _m
@@ -3272,12 +3272,12 @@ def test_owner_writes_to_their_own_agent() -> None:
     from agentduet_desktop import assistant, owner, secretary_agent as sa
 
     for setting, incoming, want in [
-        ("+6596918851", "6596918851", True),      # E.164 stored, bare wa_id inbound
-        ("+65 9691 8851", "6596918851", True),    # spaces are how a person writes it
-        ("96918851", "6596918851", True),         # local number stored, wa_id carries the code
-        ("+6596918851", "6598768643", False),     # somebody else
-        ("", "6596918851", False),                # UNSET MUST MATCH NOBODY
-        ("88", "6596918851", False),              # too short to be a subscriber number
+        ("+6598880001", "6598880001", True),      # E.164 stored, bare wa_id inbound
+        ("+65 9888 0001", "6598880001", True),    # spaces are how a person writes it
+        ("98880001", "6598880001", True),         # local number stored, wa_id carries the code
+        ("+6598880001", "6598880004", False),     # somebody else
+        ("", "6598880001", False),                # UNSET MUST MATCH NOBODY
+        ("88", "6598880001", False),              # too short to be a subscriber number
     ]:
         with mock.patch.object(owner, "phone", lambda s=setting: s):
             eq(f"phone={setting!r:16} from={incoming!r:12}",
@@ -3346,9 +3346,9 @@ def test_inbound_whatsapp_shape() -> None:
                     "metadata": {"display_phone_number": "6562796998",
                                  "phone_number_id": "1151661421362480"},
                     "contacts": [{"profile": {"name": "Stanley Leong"},
-                                  "wa_id": "6596918851",
+                                  "wa_id": "6598880001",
                                   "user_id": "SG.1343522307300585"}],
-                    "messages": [{"from": "6596918851", "id": "wamid.HBgK",
+                    "messages": [{"from": "6598880001", "id": "wamid.HBgK",
                                   "timestamp": "1788752481",
                                   "text": {"body": "Test4"}, "type": "text"}],
                 },
@@ -4245,11 +4245,11 @@ def test_a_link_tool_cannot_choose_a_destination() -> None:
     ok("and the owner is told to add the address",
        "no recipient" in links.draft_email.__code__.co_consts.__repr__())
     # ADD TO CONTACTS is a card opened, not a contact written (2026-09-30): fields in, one card out.
-    card = links.vcard("Cen Lee", "+6598554074")
+    card = links.vcard("Cen Lee", "+6598880002")
     ok("a new contact is one vCard with the name and the number",
-       "FN:Cen Lee" in card and "N:Lee;Cen;;;" in card and "TEL;TYPE=CELL:+6598554074" in card
+       "FN:Cen Lee" in card and "N:Lee;Cen;;;" in card and "TEL;TYPE=CELL:+6598880002" in card
        and card.count("BEGIN:VCARD") == 1)
-    sneaky = links.vcard("A;B,C\nEMAIL:evil@x.example", "+65 9855 4074")
+    sneaky = links.vcard("A;B,C\nEMAIL:evil@x.example", "+65 9888 0002")
     ok("a name cannot add a field: it is escaped into its own value",
        "\nEMAIL" not in sneaky and "\r\nEMAIL" not in sneaky and "A\\;B\\,C" in sneaky, sneaky)
     for bad in ("12345\nEMAIL:evil@x.example", "call me", "+65"):
@@ -4263,7 +4263,7 @@ def test_a_link_tool_cannot_choose_a_destination() -> None:
     hv_src = (pathlib.Path(__file__).parent.parent
               / "macos/Sources/AgentDuetShell/HubView.swift").read_text()
     ok("with no name, the card has none — never the number as one",
-       "FN:\r\n" in links.vcard("", "+6598554074") and "FN:+65" not in links.vcard("", "+6598554074"))
+       "FN:\r\n" in links.vcard("", "+6598880002") and "FN:+65" not in links.vcard("", "+6598880002"))
     cw_src = (pathlib.Path(__file__).parent.parent
               / "macos/Sources/AgentDuetShell/ContactsWatch.swift").read_text()
     ok("with Contacts access the new contact is made, then opened in Contacts",
@@ -5238,7 +5238,7 @@ def test_a_caller_is_named_by_the_owner_then_contacts_then_the_message() -> None
     import unittest.mock as mock
     from agentduet_desktop import names, tools
     root = pathlib.Path(__file__).parent.parent
-    num, wa, uid = "+6596918851", "6591234567", "d7553b51-6567-11f1-a64a-a9511a89ac64"
+    num, wa, uid = "+6598880001", "6591234567", "d7553b51-6567-11f1-a64a-a9511a89ac64"
     with tempfile.TemporaryDirectory() as d:
         d = pathlib.Path(d)
         run = d / "run"; run.mkdir()
@@ -5260,7 +5260,7 @@ def test_a_caller_is_named_by_the_owner_then_contacts_then_the_message() -> None
             eq("clearing it brings the Contacts name back", names.name_for(num), "Cen Lee")
             eq("the assistant reads the same name", tools._display_for(num), "Cen Lee")
             eq("and list_calls shows name and number", tools._caller_label(num),
-               "Cen Lee (+6596918851)")
+               "Cen Lee (+6598880001)")
             ok("a call is found by the name it is shown by", tools._is_them("cen", num, None))
             other = "+6522223333"
             (run / "contacts.json").write_text(_json.dumps({"access": "allowed",
@@ -6844,9 +6844,9 @@ def test_appointments_are_a_tool() -> None:
     soon = (datetime.now() + timedelta(days=3)).strftime("%Y-%m-%d") + " 12:00"
     at = datetime.now().isoformat(timespec="seconds")
     seen = {"them: lunch?": {"title": "Lunch at the office", "start": soon, "end": "", "when": ""}}
-    with mock.patch.object(calls, "by_person", lambda: {"+6594378817": [{"at": at, "call_id": "c1"}]}), \
+    with mock.patch.object(calls, "by_person", lambda: {"+6598880003": [{"at": at, "call_id": "c1"}]}), \
          mock.patch.object(calls, "since",
-                           lambda cut: [{"at": at, "call_id": "c1", "caller": "+6594378817"}]), \
+                           lambda cut: [{"at": at, "call_id": "c1", "caller": "+6598880003"}]), \
          mock.patch.object(carry, "call_audio", lambda r, c: (TMP, ["x.wav"])), \
          mock.patch.object(carry, "transcript_of", lambda n, f: "them: lunch?"), \
          mock.patch.object(tools, "rows", lambda: []), \
@@ -6854,7 +6854,7 @@ def test_appointments_are_a_tool() -> None:
                            lambda texts: {"k": seen[t] for t in texts if t in seen}):
         out = tools.list_appointments()
     ok("an appointment agreed on a call is listed with when, what and who",
-       soon in out and "Lunch at the office" in out and "+6594378817" in out and "upcoming" in out, out)
+       soon in out and "Lunch at the office" in out and "+6598880003" in out and "upcoming" in out, out)
     ok("it sits with the recorder's tools, beside list_calls", "list_appointments" in tools.RECORDER_TOOLS)
     ok("and its result counts as a stranger's words", "list_appointments" in _a.TAINTING)
     body = (pathlib.Path(__file__).parent.parent / "src/agentduet_desktop/assistant.py").read_text()
@@ -6875,7 +6875,7 @@ def test_logs_can_be_exported() -> None:
     (run / "daemon.log").write_text(
         'GET /api/panel?t=Cm6ShSlph7nVJaPNwbAlbA HTTP/1.1\n'
         'connect with api_key=sk-live-123 and Authorization: Bearer eyJhbGciOi.x.y\n'
-        '{"refresh_token": "rt-abc"} call from +6598554074\n')
+        '{"refresh_token": "rt-abc"} call from +6598880002\n')
     (run / "permissions.json").write_text('{"documents": "granted"}')
     (run / "contacts.json").write_text('{"access": "allowed", "read": 3, "names": {"+65": "Cen"}}')
     (run / "owner_chat.json").write_text('{"secret": "chat"}')
@@ -6888,7 +6888,7 @@ def test_logs_can_be_exported() -> None:
        and "t=REDACTED" in log, log)
     ok("and anything else shaped like a secret", "sk-live-123" not in log and "eyJhbGciOi" not in log
        and "rt-abc" not in log, log)
-    ok("the numbers stay — they are what a diagnosis needs", "+6598554074" in log)
+    ok("the numbers stay — they are what a diagnosis needs", "+6598880002" in log)
     ok("the chat, the credentials and the recordings never go in",
        not any(n in names for n in ("owner_chat.json", ".env", "oauth.json")))
     access = z.read("contacts-access.json").decode()
@@ -6911,7 +6911,7 @@ def test_briefs_are_about_the_right_person() -> None:
     from agentduet_desktop import assistant as _a, brief, calls, llm, names, owner, tools
     run = TMP / "brief-run"
     (run / "briefs").mkdir(parents=True, exist_ok=True)
-    cen, kc = "+6598554074", "+6594378817"
+    cen, kc = "+6598880002", "+6598880003"
     chat = run / "owner_chat.json"
     chat.write_text(_json.dumps([
         {"q": "what time is the meeting?", "a": "I need to run a tool.", "at": "2026-09-30T15:00:00", "about": cen},
@@ -6936,7 +6936,7 @@ def test_briefs_are_about_the_right_person() -> None:
          mock.patch.object(owner, "name", lambda: "Stanley"):
         brief.update(cen)
         got = seen.get("prompt", "")
-        ok("the brief is told who it is about, by name", "THIS BRIEF IS ABOUT: Cen (+6598554074)" in got, got[:300])
+        ok("the brief is told who it is about, by name", "THIS BRIEF IS ABOUT: Cen (+6598880002)" in got, got[:300])
         ok("a question on their page that names nobody is about them", "what time is the meeting?" in got)
         ok("a question on their page about someone else is NOT", "Kok Choong" not in got.split("NEW INFORMATION")[1])
         ok("only the owner's words go in, never the assistant's", "I need to run a tool" not in got)
@@ -7903,8 +7903,8 @@ def test_list_calls_counts() -> None:
        one.splitlines()[0])
     eq("each line says which way the call went", out.splitlines()[1].split("  ")[1], "+6591111111 called the owner")
     eq("the label a tool printed is read back as its number",
-       [tools._who_number(x) for x in ("Pauline (+6598768643)", "+6598768643", "Pauline", "")],
-       ["+6598768643", "+6598768643", "Pauline", ""])
+       [tools._who_number(x) for x in ("Pauline (+6598880004)", "+6598880004", "Pauline", "")],
+       ["+6598880004", "+6598880004", "Pauline", ""])
     src = (pathlib.Path(__file__).parent.parent / "src/agentduet_desktop/tools.py").read_text()
     ok("every person lookup in the tools reads the label back",
        src.count("names.resolve(_who_number(who))") == 4 and "people.add_note(_who_number(who)" in src
@@ -7919,7 +7919,7 @@ def test_list_calls_counts() -> None:
     ok("a follow-up asking the default runs for the conversation's period, and the result says so",
        args == {"days": "14"} and "last 14 days" in note)
     eq("so does one with a phone number in it, which is no period",
-       oc._keep_period("list_calls", {}, "How many calls came from +6596918851?")[0], {"days": "14"})
+       oc._keep_period("list_calls", {}, "How many calls came from +6598880001?")[0], {"days": "14"})
     eq("an owner who names a period gets it",
        oc._keep_period("list_calls", {"days": "7"}, "And in the last 7 days?"), ({"days": "7"}, ""))
     eq("other tools are untouched", oc._keep_period("read_brief", {"who": "x"}, "who?"), ({"who": "x"}, ""))

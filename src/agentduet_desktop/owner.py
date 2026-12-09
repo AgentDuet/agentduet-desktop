@@ -492,7 +492,7 @@ def is_own_number(value: str) -> bool:
     right default: an unset setting must never make the first caller the owner.
 
     NORMALISED, because the two sides are written differently and neither is wrong. Meta hands
-    us a bare `wa_id` (`6596918851`); a person writing E.164 in settings types `+65 9691 8851`.
+    us a bare `wa_id` (`6598880001`); a person writing E.164 in settings types `+65 9888 0001`.
     So both are reduced to digits.
 
     A COUNTRY CODE MAY BE PRESENT ON ONE SIDE ONLY. `wa_id` always carries it, and someone may
