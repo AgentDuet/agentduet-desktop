@@ -41,7 +41,7 @@ struct DaemonAPI {
         var c = URLComponents(url: base.appendingPathComponent(path), resolvingAgainstBaseURL: false)!
         c.queryItems = [URLQueryItem(name: "t", value: token)] + extra
         // A "+" IS A SPACE in a query string to the server, and URLComponents leaves it bare — so
-        // "+6598554074" arrived as " 6598554074". Every phone number starts with one.
+        // "+6598880002" arrived as " 6598880002". Every phone number starts with one.
         c.percentEncodedQuery = c.percentEncodedQuery?.replacingOccurrences(of: "+", with: "%2B")
         return c.url!
     }

@@ -87,7 +87,7 @@ with mock.patch.object(carry, "recordings", lambda: FOLDER):
     rec = "20261003T140512-cH"
     stereo(FOLDER / f"{rec}.wav")
     (FOLDER / f"{rec}.txt").write_text(
-        "Call: Cen Lee (+6598554074)\nDirection: incoming\nStarted: 2026-10-03 14:05:12\n"
+        "Call: Cen Lee (+6598880002)\nDirection: incoming\nStarted: 2026-10-03 14:05:12\n"
         f"Length: 0:02\nRecording: {rec}.wav\n\n")
     done = "20261003T150000-cD"                    # already transcribed (say, a second Mac)
     stereo(FOLDER / f"{done}.wav")
@@ -109,7 +109,7 @@ with mock.patch.object(carry, "recordings", lambda: FOLDER):
     check("both filed", n == 2, n)
     rows = {r["call_id"]: r for r in calls.recent()}
     r = rows.get("cH", {})
-    check("by the number in the header, not the name", r.get("caller") == "+6598554074", r)
+    check("by the number in the header, not the name", r.get("caller") == "+6598880002", r)
     check("with its direction and start", r.get("outgoing") is False
           and r.get("started") == "2026-10-03T14:05:12", r)
     check("and filed at its END, not when it was read", r.get("at") == "2026-10-03T14:05:14", r)
@@ -140,7 +140,7 @@ with mock.patch.object(carry, "recordings", lambda: FOLDER):
     text = (FOLDER / f"{rec}.txt").read_text()
     head, body = carry.split_txt(text)
     check("the header is the recorder's, word for word",
-          head == "Call: Cen Lee (+6598554074)\nDirection: incoming\nStarted: 2026-10-03 14:05:12\n"
+          head == "Call: Cen Lee (+6598880002)\nDirection: incoming\nStarted: 2026-10-03 14:05:12\n"
                   f"Length: 0:02\nRecording: {rec}.wav", head)
     check("and the transcript is below it, in speaking order",
           body == "[0:00] them: is lunch still on\n[0:01] you: yes, twelve", body)

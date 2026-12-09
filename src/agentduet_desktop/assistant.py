@@ -1041,7 +1041,7 @@ class OwnerChat:
 
     #: Tools that look back over a period, and the default a model falls back to.
     PERIOD_TOOLS = {"list_calls": "7", "list_appointments": "30"}
-    #: The owner naming a period. A bare number is not one: "+6596918851" is a phone number.
+    #: The owner naming a period. A bare number is not one: "+6598880001" is a phone number.
     _PERIOD = re.compile(r"\b(\d+\s*)?(day|days|week|weeks|fortnight|month|months|year|years|"
                          r"today|yesterday|tonight|tomorrow)\b", re.I)
 

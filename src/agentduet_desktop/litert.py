@@ -55,7 +55,7 @@ def load(path):
     lm.set_min_log_severity(lm.LogSeverity.ERROR)
     # FLOAT32 ACTIVATIONS, never the GPU's float16 default (2026-10-09). With float16, once the
     # prompt passed ~3,000 tokens the model could no longer copy a phone number: the assistant
-    # listed "+659835262" for +6598352362 from a tool result in front of it, 0 of 7 right, while
+    # listed "+659888005" for +6598880005 from a tool result in front of it, 0 of 7 right, while
     # llama.cpp on the same messages got 7 of 7. It was LENGTH, not the tools — 2,270 tokens of
     # filler did the same. float32: 7 of 7, the same first-token time, 4% slower to write.
     return lm.Engine(str(path), backend=backend, max_num_tokens=CONTEXT, cache_dir=str(cache_dir()),

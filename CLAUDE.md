@@ -1164,7 +1164,7 @@ reverse it, is in `docs/design.md`, *The model: local, and the machine picks it*
       memory both sit outside a process's footprint (0.9 GB "footprint" at 5.7 GB resident).
       **THREE THINGS THAT BIT, each pinned by a test:**
       - **float16 activations garble numbers past ~3,000 tokens** — the GPU default. The assistant
-        wrote "+659835262" for +6598352362 from a tool result in front of it, 0 of 7 right, while
+        wrote "+659888005" for +6598880005 from a tool result in front of it, 0 of 7 right, while
         llama.cpp on the same messages got 7 of 7; filler of the same length did it too, so it is
         length, not tools. `ActivationDataType.FLOAT32`: 7 of 7, same first token, 4% slower.
       - **Its repetition penalty looks back over the WHOLE conversation by default**, prompt
@@ -1586,7 +1586,7 @@ claim anyway, because it is the one a regulated buyer is actually asking about.
       proven with the PAGE's phone; ring, answer, both sides recorded, hang-up and the ring-out
       fallback all need proving again natively. One behaviour changed on purpose: the native phone
       stays connected while the app runs, so a call rings with the window closed and brings it
-      forward — the page rang only while a page was open. At 15:50 a call from `+6596918851` rang in the native dev window, was answered there,
+      forward — the page rang only while a page was open. At 15:50 a call from `+6598880001` rang in the native dev window, was answered there,
       and recorded both sides with real audio (owner peak 20,382, caller 18,918) — through the
       signed app's microphone, so the entitlement, usage string and permission handler all hold.
       The first attempt recorded the owner as exact zeros: a closed lid (see Gotchas). A
