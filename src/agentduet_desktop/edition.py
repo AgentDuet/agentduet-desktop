@@ -24,7 +24,7 @@ FULL, RECORDER = "full", "recorder"
 #: and takes no calls; it reads the recordings the recorder leaves in the AgentDuet folder, and
 #: nothing else, and writes their transcripts into each call's `.txt` (see `ingest.py`).
 AI_ONLY = "ai"
-#: AGENTDUET TEAM (2026-10-23): call recording for a whole company, on one Mac, asked for by AIS.
+#: AGENTDUET TEAM (2026-10-23): call recording for a whole company, on one Mac, requested by a partner.
 #: The FULL bundle with its own identity: its own instance, bundle id, login item and any free
 #: port, so it runs on the same Mac as AgentDuet. It only carries calls (`owner.calls()`), as
 #: every edition but the full one does. Name provisional.

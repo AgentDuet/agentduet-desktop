@@ -248,8 +248,8 @@ def _calls_after(who: str, after: str) -> tuple[list[tuple[str, str]], bool]:
 def _about_them(q: str, who: str) -> bool:
     """Whether a question asked on `who`'s page is ABOUT them (2026-09-30).
 
-    Asked on Cen's page, "email Kok Choong" is about Kok Choong — and filed by page it made Cen's
-    brief say "Who: Kok Choong". A question that names this person counts; one that names
+    Asked on Mira's page, "email Wei Ming" is about Wei Ming — and filed by page it made Mira's
+    brief say "Who: Wei Ming". A question that names this person counts; one that names
     somebody else does not; one that names nobody is about the page it was asked on.
     """
     from . import calls, names

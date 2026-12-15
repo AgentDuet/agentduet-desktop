@@ -169,7 +169,7 @@ def mailto_url(to: str, subject: str = "", body: str = "") -> str:
     """The `mailto:` link for one draft. Raises ValueError on a field it cannot use.
 
     A RECIPIENT THAT IS NOT ONE PLAIN ADDRESS IS LEFT OUT, not refused (2026-09-28). The owner
-    knows people by name and callers arrive as numbers, so "email Kok Choong" gave a name, the
+    knows people by name and callers arrive as numbers, so "email Wei Ming" gave a name, the
     draft was refused, and — the refusal never reaching the screen — nothing happened at all.
     A draft with no recipient is valid (RFC 6068) and the owner types the address in their mail
     client. The strict check still decides what may ENTER the link: text that is not one

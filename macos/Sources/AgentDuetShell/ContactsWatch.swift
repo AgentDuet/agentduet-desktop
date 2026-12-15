@@ -140,12 +140,12 @@ final class ContactsWatch {
     }
 }
 
-/// Matching a number as it ARRIVES ("+6596918851") against numbers as PEOPLE SAVE THEM
-/// ("9691 8851", "+65 9691-8851", "0065…").
+/// Matching a number as it ARRIVES ("+12025550101") against numbers as PEOPLE SAVE THEM
+/// ("202 555 0101", "+1 202 555-0101", "001…").
 ///
 /// Digits only, with an international "00" or a trunk "0" taken off the front. Then equal digits
-/// match, and so does a saved number that is the TAIL of the caller's — "96918851" is
-/// "+65 96918851" saved without its country code — but only when the shorter has at least seven
+/// match, and so does a saved number that is the TAIL of the caller's — "2025550101" is
+/// "+1 2025550101" saved without its country code — but only when the shorter has at least seven
 /// digits, so a short code cannot match half the world. Two different names for one number is a
 /// question this cannot answer, so it shows none: the number is honest, a guess is not.
 enum PhoneMatch {

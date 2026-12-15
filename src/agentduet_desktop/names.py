@@ -32,7 +32,7 @@ CONTACTS = paths.RUN / "contacts.json"
 #: Written here: the identities the shell should look up.
 WANTED = paths.RUN / "contacts-wanted.json"
 
-#: A phone number as a caller or a WhatsApp sender arrives: "+6596918851" or "6596918851".
+#: A phone number as a caller or a WhatsApp sender arrives: "+12025550101" or "12025550101".
 #: Account uids (DDUET) never match, so they are never sent to be looked up.
 _NUMBER = re.compile(r"^\+?\d{6,15}$")
 
@@ -100,7 +100,7 @@ def contact(who: str) -> dict:
 def resolve(who: str) -> str:
     """The identity `who` means — a number, or a name the hub shows — or "" when it is not ONE
     person. A number is itself. A name must fit exactly one person who has called or written,
-    by the whole name or by all of its words ("Kok Choong" for "Ong Kok Choong").
+    by the whole name or by all of its words ("Wei Ming" for "Tan Wei Ming").
     """
     who = (who or "").strip()
     if not who or is_number(who):
@@ -136,7 +136,7 @@ def emails_for(who: str) -> list[str]:
     ONLY PEOPLE WHO HAVE CALLED OR WRITTEN, because only they are in `contacts.json` (see the
     module docstring): a name that matches nobody here answers [], not a search of the address
     book. A name that matches more than one person also answers [] — a draft to the wrong one of
-    two people called Lee is worse than a draft with the address left for the owner to fill in.
+    two people sharing a surname is worse than a draft with the address left for the owner to fill in.
     """
     who = (who or "").strip()
     if not who:
@@ -151,7 +151,7 @@ def emails_for(who: str) -> list[str]:
         shown = {i: {name_for(i).lower(), (contact(i).get("name") or "").lower()} - {""}
                  for i in identities}
         found = [i for i, ns in shown.items() if want_name in ns]
-        # "Kok Choong" for "Ong Kok Choong": every word given is a word of the name. Still one
+        # "Wei Ming" for "Tan Wei Ming": every word given is a word of the name. Still one
         # person or none, below.
         if not found:
             words = set(want_name.split())
