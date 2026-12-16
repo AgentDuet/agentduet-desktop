@@ -158,7 +158,7 @@ import Foundation
     var shown: [JSON] {
         let q = search.trimmingCharacters(in: .whitespaces).lowercased()
         guard !q.isEmpty else { return people }
-        // A NUMBER AS PEOPLE TYPE IT — "5550 0102" finds +6555500102 — so digits match digits.
+        // A NUMBER AS PEOPLE TYPE IT — "202 555 0102" finds +12025550102 — so digits match digits.
         let digits = q.filter(\.isNumber)
         return people.filter {
             $0.str("who").lowercased().contains(q) || $0.str("display").lowercased().contains(q)
@@ -323,7 +323,7 @@ import Foundation
         guard let p = person, p.num("unread") > 0 else { return }
         // BY THE TIME THE DAEMON COUNTS WITH: a call's `at`, when it was filed at hang-up — not
         // `started`, which orders the page. Sent as `started`, the newest call was always later
-        // than "seen" and its badge could not be cleared (Cen, 2026-09-30).
+        // than "seen" and its badge could not be cleared (reported 2026-09-30).
         let calls = (p["calls"] as? [JSON] ?? []).map { $0.str("at") }
         let msgs = (p["messages"] as? [JSON] ?? []).map { $0.str("at") }
         let newest = (calls + msgs).max() ?? ""

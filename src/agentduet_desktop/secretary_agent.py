@@ -217,7 +217,7 @@ def _first_text(payload: dict) -> str:
 def _display_name(dd) -> str:
     """Something readable for the owner, from the relay's display hint. Never an identity.
 
-    Seen on the first real message: `{"email": "…@gmail.com", "name": "Stanley Leong"}`. Either
+    Shape observed on the first message, with a fictional name: `{"email": "…@gmail.com", "name": "Alex Morgan"}`. Either
     key may be absent, so the name is preferred, the email is the fallback, and an empty string
     is a fine answer — the app falls back to the uid rather than inventing anything.
     """
@@ -352,7 +352,7 @@ def remember_session(asker: str, subscriber: str, *, network: str = "WA",
     # is null on every BA-authored relay, and flips to the staff member's address when a
     # colleague replies as the BA. So it is carried alongside for the owner to read, and
     # nothing looks anyone up by it. Without this the app titles a conversation
-    # "d7553b51-6567-11f1-a64a-a9511a89ac64".
+    # "00000000-0000-4000-8000-000000000002".
     if display:
         row["display"] = display
     data[asker] = row
@@ -564,8 +564,8 @@ async def run_channel() -> None:
                     answer = await work
 
                 # A DRAFT NEEDS ITS RECIPIENT AND ITS VERB, on a channel that has neither a
-                # label nor a button. In the window the draft carries "Draft reply to Stanley
-                # Leong — not sent" and a Send control; over WhatsApp the owner would otherwise
+                # label nor a button. In the window the draft carries "Draft reply to Alex
+                # Morgan — not sent" and a Send control; over WhatsApp the owner would otherwise
                 # receive a bare paragraph and have to guess both who it is for and how to
                 # release it. This is the affordance, not an explanation of one.
                 answer = _owner_draft_note(chat_now, answer)

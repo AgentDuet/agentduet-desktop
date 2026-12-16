@@ -122,13 +122,13 @@ def test_prompts() -> None:
     problems = prompts.check_all()
     ok("every template declares exactly the parameters it uses", not problems, "; ".join(problems))
 
-    text = prompts.render("asker-voice", owner="Stanley", pronoun="he/him")
-    ok("the owner's name reaches the voice instruction", "Stanley" in text)
+    text = prompts.render("asker-voice", owner="Alex", pronoun="he/him")
+    ok("the owner's name reaches the voice instruction", "Alex" in text)
     ok("so does the configured pronoun", "he/him" in text)
 
     # The pronoun line must VANISH rather than render half-written: "Refer to X as ." is worse
     # than saying nothing, and an unset pronoun is the normal case.
-    bare = prompts.render("asker-voice", owner="Stanley", pronoun="")
+    bare = prompts.render("asker-voice", owner="Alex", pronoun="")
     ok("an unset pronoun removes its line entirely", "Refer to" not in bare, bare[:120])
 
     # The value class that actually shipped: a call answered as "[Owner's Name]'s assistant".
@@ -285,7 +285,7 @@ def test_status_and_render() -> None:
 
     # THE WHOLE POINT. A handler smuggling prose, a path and an exception gets none of it through.
     out = voice._render({"status": "booked", "at": "10:00", "say": "PWNED",
-                         "reason": "/home/stanley/.dduet/.env",
+                         "reason": "/home/alex/.dduet/.env",
                          "error": Exception("boom")}, "Tan")
     ok("a handler cannot write the sentence", out["say"] == "Booked for 10:00.", out["say"])
     ok("and its extra fields are dropped entirely",
@@ -1445,7 +1445,7 @@ def test_setup_mode() -> None:
     #
     # carry mode subscribed to inbound calls only, so a call the owner PLACED — a desk phone, or
     # the SIM in their hand — arrived as an outgoing announcement and the app saw nothing at all:
-    # no handler, no error, an empty recordings directory. Found 2026-09-08 on a real Singtel
+    # no handler, no error, an empty recordings directory. Found 2026-09-08 on a real partner
     # SIM, where the platform logged `callBegin` with `type2: outgoing` and the daemon logged
     # not one line.
     carry_src = (src / "carry.py").read_text()
@@ -1946,7 +1946,7 @@ def test_capability_disclosure() -> None:
                      {"hours": "11:00-21:00", "max_quantity": 6, "verified_only": True})
     d = capabilities.disclosable()
     ok("the domain is stated", "taking pizza delivery orders" in d, d)
-    # Led with the agent's authority once, and the model answered "No, Stanley does not sell
+    # Led with the agent's authority once, and the model answered "No, Alex does not sell
     # pizza. However, I can arrange a pizza delivery order for you" — in one sentence.
     ok("phrased as a fact about the OWNER, not the agent's authority",
        "owner's business includes" in d, d)
@@ -2702,8 +2702,8 @@ def test_a_model_s_own_tool_call_syntax_is_parsed() -> None:
     eq("gemma's native call runs the tool, with numbers as numbers",
        parse("<|tool_call>call:list_calls{days:7}<tool_call|>"), [("list_calls", {"days": 7})])
     eq("its fenced strings arrive as strings",
-       parse('<|tool_call>call:read_messages{who:<|"|>+6555500104<|"|>,limit:20}<tool_call|>'),
-       [("read_messages", {"who": "+6555500104", "limit": 20})])
+       parse('<|tool_call>call:read_messages{who:<|"|>+12025550103<|"|>,limit:20}<tool_call|>'),
+       [("read_messages", {"who": "+12025550103", "limit": 20})])
     eq("a name that is not a registered tool is still not a call",
        parse("<|tool_call>call:no_such_tool{x:1}<tool_call|>"), [])
     eq("a withheld tool cannot be reached this way either",
@@ -2718,7 +2718,7 @@ def test_a_model_s_own_tool_call_syntax_is_parsed() -> None:
     ok("a claimed lookup is recognised as one", bool(a.OwnerChat.LOOKED.search(real)))
     ok("and is not mistaken for a claimed write", not a.OwnerChat.CLAIMED.search(real))
     ok("a plain answer is not a claimed lookup",
-       not a.OwnerChat.LOOKED.search("Kok Choong called at noon about lunch."))
+       not a.OwnerChat.LOOKED.search("Wei Ming called at noon about lunch."))
     src = pathlib.Path(a.__file__).read_text()
     ok("a claimed lookup with no tool run is sent back to call the tool",
        "if not nudged and not used and self.LOOKED.search(out):" in src)
@@ -2829,7 +2829,7 @@ def test_an_incoming_question_shows_before_it_is_answered() -> None:
 
     # THE ANSWER FILLS THAT SLOT. Appending beside it would show the question twice — once
     # waiting and once answered.
-    chat._record("what is waiting?", "one message from Stanley Leong.", [], via="whatsapp")
+    chat._record("what is waiting?", "one message from Alex Morgan.", [], via="whatsapp")
     eq("the answer fills the slot rather than adding a turn", len(chat.shown), 1)
     ok("and the turn is no longer pending", not chat.shown[-1].get("pending"))
 
@@ -2868,10 +2868,10 @@ def test_sending_is_code_on_both_surfaces() -> None:
        "def _sole_unanswered" not in web_src and "chat.note_sent(message, reply" not in web_src)
 
     # A BARE "send" IS THE KEYWORD, any case, and a compound instruction is refused: a regex
-    # cannot tell which half of "send this to Stanley" is the payload.
+    # cannot tell which half of "send this to Alex" is the payload.
     for word in ("send", "Send", "SEND", "send it", "Send it.", "ok send"):
         ok(f"{word!r} is a send", assistant.send_intent(word))
-    for word in ("sending", "send this to Stanley", "send a message to Bob saying hi"):
+    for word in ("sending", "send this to Alex", "send a message to Bob saying hi"):
         ok(f"{word!r} is not", not assistant.send_intent(word))
 
     # WHO IT GOES TO IS THE RECIPIENT THE MODEL NAMED, not a reconstruction from the thread
@@ -2897,10 +2897,10 @@ def test_sending_is_code_on_both_surfaces() -> None:
     # "send to <someone>" — the same instruction with the recipient said out loud. Needed
     # because the alternative was a dead end: told "I do not know who to send that to", every
     # way of answering that question was itself refused as a compound instruction.
-    eq("an explicit recipient is read", assistant.send_target("send to Stanley Leong"),
-       "Stanley Leong")
+    eq("an explicit recipient is read", assistant.send_target("send to Alex Morgan"),
+       "Alex Morgan")
     eq("case and punctuation do not matter",
-       assistant.send_target("Send it to Stanley Leong."), "Stanley Leong")
+       assistant.send_target("Send it to Alex Morgan."), "Alex Morgan")
     eq("a pronoun means the draft's own recipient, not a person called them",
        assistant.send_target("send it to them"), "")
     ok("and a bare send is still a send", assistant.send_intent("send"))
@@ -2947,21 +2947,21 @@ def test_a_reply_finds_the_person_it_was_shown() -> None:
     secretary_tools.SESSIONS = tmp / "sessions.json"
     try:
         secretary_tools.SESSIONS.write_text(_json.dumps({
-            "d7553b51-6567-11f1-a64a-a9511a89ac64": {"network": "DDUET",
-                                                     "display": "Stanley Leong"},
-            "6555500101": {"network": "WA", "display": ""},
+            "00000000-0000-4000-8000-000000000002": {"network": "DDUET",
+                                                     "display": "Alex Morgan"},
+            "12025550101": {"network": "WA", "display": ""},
         }))
         # `read_messages` names people by their display hint, because on DDUET the identity is
         # an account uid and a summary full of uuids is unreadable. `reply_to` then looked that
         # name up in the session store, whose keys ARE the uids — so the assistant passed the
         # only string it had been given and the lookup missed.
         eq("a display name resolves to the session key",
-           secretary_tools.resolve_asker("Stanley Leong")[0],
-           "d7553b51-6567-11f1-a64a-a9511a89ac64")
-        eq("case does not matter", secretary_tools.resolve_asker("stanley leong")[0],
-           "d7553b51-6567-11f1-a64a-a9511a89ac64")
+           secretary_tools.resolve_asker("Alex Morgan")[0],
+           "00000000-0000-4000-8000-000000000002")
+        eq("case does not matter", secretary_tools.resolve_asker("alex morgan")[0],
+           "00000000-0000-4000-8000-000000000002")
         eq("an identifier still works",
-           secretary_tools.resolve_asker("6555500101")[0], "6555500101")
+           secretary_tools.resolve_asker("12025550101")[0], "12025550101")
         # An UNKNOWN name passes through: writing to someone never seen is deliberately allowed.
         eq("an unknown name is not rejected",
            secretary_tools.resolve_asker("Nobody Yet")[0], "Nobody Yet")
@@ -2969,8 +2969,8 @@ def test_a_reply_finds_the_person_it_was_shown() -> None:
         # AMBIGUITY IS REFUSED, NEVER GUESSED. Sending to the wrong person is the one mistake
         # this must not make easy, and two contacts sharing a name is not hypothetical.
         secretary_tools.SESSIONS.write_text(_json.dumps(
-            {"uid-a": {"display": "Stanley Leong"}, "uid-b": {"display": "stanley leong"}}))
-        key, why = secretary_tools.resolve_asker("Stanley Leong")
+            {"uid-a": {"display": "Alex Morgan"}, "uid-b": {"display": "alex morgan"}}))
+        key, why = secretary_tools.resolve_asker("Alex Morgan")
         eq("an ambiguous name resolves to nothing", key, "")
         ok("and says so, naming the candidates",
            "More than one" in why and "uid-a" in why and "uid-b" in why)
@@ -2979,7 +2979,7 @@ def test_a_reply_finds_the_person_it_was_shown() -> None:
 
     src = (pathlib.Path(__file__).parent.parent / "src" / "agentduet_desktop"
            / "secretary_tools.py").read_text()
-    # The old failure asserted the OPPOSITE of the truth — "Stanley Leong has never written in"
+    # The old failure asserted the OPPOSITE of the truth — "Alex Morgan has never written in"
     # about someone who had written four minutes earlier — which sends the owner to blame the
     # platform. It resolves before that branch can be reached now.
     ok("the name is resolved before anything else runs", "asker, why = resolve_asker(asker)" in src)
@@ -3054,8 +3054,8 @@ def test_a_person_is_a_number_not_a_direction() -> None:
        '"outgoing": outgoing,' in (src / "calls.py").read_text())
 
     # ROWS ALREADY WRITTEN THE OLD WAY MUST MERGE, not sit stranded beside the fixed ones.
-    for raw, want in (("from +6591234567", "+6591234567"), ("to +6555500101", "+6555500101"),
-                      ("+6555500101", "+6555500101"), ("", "?"), ("?", "?")):
+    for raw, want in (("from +6591234567", "+6591234567"), ("to +12025550101", "+12025550101"),
+                      ("+12025550101", "+12025550101"), ("", "?"), ("?", "?")):
         eq(f"{raw!r} belongs to {want}", _c.person_of({"caller": raw}), want)
     rows = [{"caller": "+65900"}, {"caller": "to +65900"}, {"caller": "from +65900"}]
     import unittest.mock as _m
@@ -3235,13 +3235,13 @@ def test_the_line_is_a_number() -> None:
 
     # E.164 CAPS AT 15 DIGITS, and the absence of that bound is the whole bug: the pattern was
     # written to reject a uuid (it does) and a long numeric identifier walked past it. After the
-    # first real WhatsApp message the header offered `1151661421362480` — a Meta
-    # `phone_number_id`, sixteen digits — as the Power Mobile Line.
-    for value, want in [("1151661421362480", False),          # WhatsApp phone_number_id
-                        ("bb27e3d4-6df2-4af8-8e2b-ca8d2cda4cba", False),   # a DDUET connector
+    # first real WhatsApp message the header offered `1000000000000001` — a Meta
+    # `phone_number_id`, sixteen digits — as the Example Mobile Line.
+    for value, want in [("1000000000000001", False),          # WhatsApp phone_number_id
+                        ("00000000-0000-4000-8000-000000000001", False),   # a DDUET connector
                         ("123456", False),                     # too short for any DID
-                        ("+6555500106", True), ("6555500106", True),
-                        ("+65 5550 0106", True), ("+1 (555) 010-9999", True)]:
+                        ("+12025550106", True), ("12025550106", True),
+                        ("+1 202 555 0106", True), ("+1 (555) 010-9999", True)]:
         eq(f"{value!r:40} is a number", status._looks_like_a_number(value), want)
 
     # AND THE RECOVERY PATH GOES THROUGH THE CHECK. It assigned _state["number"] directly while
@@ -3251,18 +3251,18 @@ def test_the_line_is_a_number() -> None:
     status.NUMBER_FILE = tmp / "channel-number"
     sessions = tmp / "sessions.json"
     sessions.write_text(_json.dumps(
-        {"wa": {"subscriber": "1151661421362480", "last_seen": "2026-09-07"}}))
+        {"wa": {"subscriber": "1000000000000001", "last_seen": "2026-09-07"}}))
     status._state["number"] = ""
     status.load_number(sessions)
     eq("a WhatsApp subscriber alone leaves the line unknown", status._state["number"], "")
     # An older row holding a real DID is still recovered — one unusable subscriber does not mean
     # no call ever happened.
     sessions.write_text(_json.dumps(
-        {"wa": {"subscriber": "1151661421362480", "last_seen": "2026-09-07"},
-         "call": {"subscriber": "+6555500106", "last_seen": "2026-09-06"}}))
+        {"wa": {"subscriber": "1000000000000001", "last_seen": "2026-09-07"},
+         "call": {"subscriber": "+12025550106", "last_seen": "2026-09-06"}}))
     status._state["number"] = ""
     status.load_number(sessions)
-    eq("but a real DID in an older row is", status._state["number"], "+6555500106")
+    eq("but a real DID in an older row is", status._state["number"], "+12025550106")
 
 
 def test_owner_writes_to_their_own_agent() -> None:
@@ -3272,12 +3272,14 @@ def test_owner_writes_to_their_own_agent() -> None:
     from agentduet_desktop import assistant, owner, secretary_agent as sa
 
     for setting, incoming, want in [
-        ("+6555500101", "6555500101", True),      # E.164 stored, bare wa_id inbound
-        ("+65 5550 0101", "6555500101", True),    # spaces are how a person writes it
-        ("55500101", "6555500101", True),         # local number stored, wa_id carries the code
-        ("+6555500101", "6555500103", False),     # somebody else
-        ("", "6555500101", False),                # UNSET MUST MATCH NOBODY
-        ("88", "6555500101", False),              # too short to be a subscriber number
+        ("+12025550101", "12025550101", True),      # E.164 stored, bare wa_id inbound
+        ("+1 202 555 0101", "12025550101", True),    # spaces are how a person writes it
+        ("2025550101", "12025550101", True),         # local number stored, wa_id carries the code
+        ("25550101", "12025550101", True),          # eight-digit suffix: the matching floor
+        ("5550101", "12025550101", False),          # seven-digit suffix must not authenticate
+        ("+12025550101", "12025550104", False),     # somebody else
+        ("", "12025550101", False),                # UNSET MUST MATCH NOBODY
+        ("88", "12025550101", False),              # too short to be a subscriber number
     ]:
         with mock.patch.object(owner, "phone", lambda s=setting: s):
             eq(f"phone={setting!r:16} from={incoming!r:12}",
@@ -3327,35 +3329,34 @@ def test_owner_writes_to_their_own_agent() -> None:
 
 
 def test_inbound_whatsapp_shape() -> None:
-    """The real WA payload, from a real message. This was a guess for weeks and was wrong."""
+    """The observed WA payload shape, with synthetic identities. Earlier guesses were wrong."""
     print("\n  -- inbound WhatsApp: the confirmed shape --")
     from agentduet_desktop import secretary_agent as sa
 
-    # VERBATIM from the platform's own logs, 2026-09-07 03:41:23Z — the message that finally
-    # settled this. wss-edge forwards the request's content untouched, so what
-    # reaches the SDK is Meta's webhook envelope untouched. Kept in full rather than trimmed:
-    # the nesting IS the finding, and a reader needs to see how deep the body sits.
-    REAL = {
+    # Structure observed on 2026-09-07; all identities below are synthetic (docs/test-data.md).
+    # The SDK receives Meta's webhook envelope. Keep its nesting, arrays and field types:
+    # the shape IS the finding, not the original sender or business account.
+    ENVELOPE = {
         "object": "whatsapp_business_account",
         "entry": [{
-            "id": "355853387610994",
+            "id": "100000000000002",
             "changes": [{
                 "field": "messages",
                 "value": {
                     "messaging_product": "whatsapp",
-                    "metadata": {"display_phone_number": "6555500107",
-                                 "phone_number_id": "1151661421362480"},
-                    "contacts": [{"profile": {"name": "Stanley Leong"},
-                                  "wa_id": "6555500101",
-                                  "user_id": "SG.1343522307300585"}],
-                    "messages": [{"from": "6555500101", "id": "wamid.HBgK",
+                    "metadata": {"display_phone_number": "12025550107",
+                                 "phone_number_id": "1000000000000001"},
+                    "contacts": [{"profile": {"name": "Alex Morgan"},
+                                  "wa_id": "12025550101",
+                                  "user_id": "SG.1000000000000003"}],
+                    "messages": [{"from": "12025550101", "id": "wamid.HBgK",
                                   "timestamp": "1788752481",
                                   "text": {"body": "Test4"}, "type": "text"}],
                 },
             }],
         }],
     }
-    eq("the body is read from the real envelope", sa._first_text(REAL), "Test4")
+    eq("the body is read from the observed envelope shape", sa._first_text(ENVELOPE), "Test4")
     # NONE of the three original guesses matched this, which is why it matters that the envelope
     # is tried first: a message would have arrived, been logged as unreadable, and gone nowhere.
     ok("the envelope is tried before the flatter guesses",
@@ -3480,7 +3481,7 @@ def test_a_bad_reply_says_so_instead_of_leaking() -> None:
 
     # AND NOT A REAL SENTENCE. Keyed on an exact registered tool name after "called", so the
     # ordinary meaning of the word survives.
-    for fine in ("I called Stanley about the invoice.", "She called back at 3pm.",
+    for fine in ("I called Alex about the invoice.", "She called back at 3pm.",
                  "No calls recorded in the last 7 days.", "called not_a_real_tool", ""):
         ok(f"kept: {fine[:26]!r}", not _is_transcript(fine))
 
@@ -3701,14 +3702,14 @@ def test_the_prompt_says_what_it_means_to_say() -> None:
 
     # A TRANSPOSITION SHIPPED. `ASSISTANT_PROMPT`'s first two slots are the identity block and
     # the date; every build up to a13 passed them the other way round, so the prompt said
-    # "Today is You work for Stanley Leong, who…" and dropped the real date in as an orphan
+    # "Today is You work for Alex Morgan, who…" and dropped the real date in as an orphan
     # line with nothing to label it. The assistant was never told the date — while the same
     # paragraph told it that line was the only thing making "yesterday" mean anything.
     #
     # Positional `%s` cannot catch this: every value is a string and every substitution
     # succeeds. So the check is on the RENDERED text, against sentinels that cannot be mistaken
     # for one another.
-    rendered = _a.ASSISTANT_PROMPT % "Stanley" % (
+    rendered = _a.ASSISTANT_PROMPT % "Alex" % (
         "<<IDENTITY>>", "Wednesday 09 September 2026", "2026-09-09",
         "<<SUBJECTS>>", "<<TOOLS>>")
     eq("every slot is filled", rendered.count("%s"), 0)
@@ -4133,7 +4134,7 @@ def test_the_update_check_is_quiet_and_cannot_lie() -> None:
 
     # A ROW FROM ANOTHER BUILD IS NOT AN ANSWER ABOUT THIS ONE. `run/` survives an upgrade, so
     # the row written while running a13 ("a14 is available") is still there after installing
-    # a14 — and the app went on advertising the version it had just become. Cen, 2026-09-10.
+    # a14 — and the app went on advertising the version it had just become. Mira, 2026-09-10.
     import datetime as _dt
     import tempfile as _tf
     now = _dt.datetime.now(_dt.timezone.utc)
@@ -4236,20 +4237,20 @@ def test_a_link_tool_cannot_choose_a_destination() -> None:
            and str(links.MAILTO_LIMIT) in str(exc))
     for args, why in ((("a@b.example",), "a good address"),):
         ok(f"{why} is accepted", links.mailto_url(*args).startswith("mailto:"))
-    # NOT ONE PLAIN ADDRESS: the draft still opens, with no recipient — a name ("Kok Choong") is
+    # NOT ONE PLAIN ADDRESS: the draft still opens, with no recipient — a name ("Wei Ming") is
     # what the owner has, and refusing it made nothing happen at all (2026-09-28). What must
     # hold is that the text never reaches the link, so it cannot add a recipient or a header.
     for bad in ("nope", "a@b", "a b@c.example", "a@b.example, c@d.example",
-                "a@b.example?cc=evil@x.example", "Kok Choong"):
+                "a@b.example?cc=evil@x.example", "Wei Ming"):
         eq(f"{bad!r} is left out of the link", links.mailto_url(bad, "Hi"), "mailto:?subject=Hi")
     ok("and the owner is told to add the address",
        "no recipient" in links.draft_email.__code__.co_consts.__repr__())
     # ADD TO CONTACTS is a card opened, not a contact written (2026-09-30): fields in, one card out.
-    card = links.vcard("Cen Lee", "+6555500102")
+    card = links.vcard("Mira Shah", "+12025550102")
     ok("a new contact is one vCard with the name and the number",
-       "FN:Cen Lee" in card and "N:Lee;Cen;;;" in card and "TEL;TYPE=CELL:+6555500102" in card
+       "FN:Mira Shah" in card and "N:Shah;Mira;;;" in card and "TEL;TYPE=CELL:+12025550102" in card
        and card.count("BEGIN:VCARD") == 1)
-    sneaky = links.vcard("A;B,C\nEMAIL:evil@x.example", "+65 5550 0102")
+    sneaky = links.vcard("A;B,C\nEMAIL:evil@x.example", "+1 202 555 0102")
     ok("a name cannot add a field: it is escaped into its own value",
        "\nEMAIL" not in sneaky and "\r\nEMAIL" not in sneaky and "A\\;B\\,C" in sneaky, sneaky)
     for bad in ("12345\nEMAIL:evil@x.example", "call me", "+65"):
@@ -4263,7 +4264,7 @@ def test_a_link_tool_cannot_choose_a_destination() -> None:
     hv_src = (pathlib.Path(__file__).parent.parent
               / "macos/Sources/AgentDuetShell/HubView.swift").read_text()
     ok("with no name, the card has none — never the number as one",
-       "FN:\r\n" in links.vcard("", "+6555500102") and "FN:+65" not in links.vcard("", "+6555500102"))
+       "FN:\r\n" in links.vcard("", "+12025550102") and "FN:+1" not in links.vcard("", "+12025550102"))
     cw_src = (pathlib.Path(__file__).parent.parent
               / "macos/Sources/AgentDuetShell/ContactsWatch.swift").read_text()
     ok("with Contacts access the new contact is made, then opened in Contacts",
@@ -4278,9 +4279,9 @@ def test_a_link_tool_cannot_choose_a_destination() -> None:
        'Toggle("Also change in Contacts"' in rename and "intoContacts = Local(false)" in rename
        and "ContactsAdd.rename(id:" in rename)
     from agentduet_desktop.assistant import _queued_reply
-    r = _queued_reply([("draft_email", {"to": "Kok Choong", "subject": "Lunch"})])
+    r = _queued_reply([("draft_email", {"to": "Wei Ming", "subject": "Lunch"})])
     ok("a queued draft is announced by code, not left to the model",
-       "prepared an email to Kok Choong" in r and "Press Open" not in r)
+       "prepared an email to Wei Ming" in r and "Press Open" not in r)
     try:
         links.calendar_url("x", "2026-09-10 15:00", "2026-09-10 14:00")
         ok("an end before the start is refused", False)
@@ -4391,9 +4392,9 @@ def test_the_folder_chooser_opens_and_says_when_it_cannot() -> None:
 
     # THE BUG: the script was built with Python's !r, so the path arrived single-quoted and
     # AppleScript — whose strings are DOUBLE-quoted — rejected the whole line with -2741.
-    lit = reveal._applescript_string("/Users/stanley/x")
-    ok("a path becomes a double-quoted AppleScript string", lit == '"/Users/stanley/x"')
-    ok("and never Python's repr form", lit != repr("/Users/stanley/x"))
+    lit = reveal._applescript_string("/Users/alex/x")
+    ok("a path becomes a double-quoted AppleScript string", lit == '"/Users/alex/x"')
+    ok("and never Python's repr form", lit != repr("/Users/alex/x"))
     ok("a quote in the path is escaped",
        reveal._applescript_string('/tmp/od"d') == '"/tmp/od\\"d"')
     ok("a backslash is escaped",
@@ -5118,7 +5119,7 @@ def test_assets_are_utf8_whatever_the_machine_thinks() -> None:
 
 
 def test_a_draft_goes_to_who_it_was_written_for() -> None:
-    """A reply written for Cen was delivered to Stanley, live, during a demo (#4)."""
+    """A reply written for Mira was delivered to Alex, live, during a demo (#4)."""
     print("\n  -- the recipient comes from the draft, not the screen --")
     import unittest.mock as mock
     from agentduet_desktop import assistant, secretary_tools, tools
@@ -5127,7 +5128,7 @@ def test_a_draft_goes_to_who_it_was_written_for() -> None:
         def __init__(self, who):
             self._who, self.noted = who, None
         def last_draft(self):
-            return "Hi Cen, we are having Hawaiian pizza for dinner."
+            return "Hi Mira, we are having Hawaiian pizza for dinner."
         def last_draft_for(self):
             return self._who
         def note_sent(self, q, r, delivered=True, held=False):
@@ -5143,24 +5144,24 @@ def test_a_draft_goes_to_who_it_was_written_for() -> None:
          mock.patch.object(tools, "_display_for", lambda k: k), \
          mock.patch.object(assistant, "_known", lambda k: True):
 
-        # THE DEMO, EXACTLY. Drafted for Cen; Stanley's thread happened to be the last one
-        # clicked, so `viewing` was Stanley. It went to Stanley.
+        # THE DEMO, WITH FICTIONAL NAMES. Drafted for Mira; Alex's thread happened to be the last one
+        # clicked, so `viewing` was Alex. It went to Alex.
         sent.clear()
-        out = assistant.send_if_asked(_Chat("Cen Lee"), "send it", viewing="Stanley Leong")
-        eq("it goes to who the draft was written for", sent, ["Cen Lee"])
-        ok("and the confirmation names them", "Cen Lee" in (out or ""))
-        ok("not the thread that was open", "Stanley" not in (out or ""))
+        out = assistant.send_if_asked(_Chat("Mira Shah"), "send it", viewing="Alex Morgan")
+        eq("it goes to who the draft was written for", sent, ["Mira Shah"])
+        ok("and the confirmation names them", "Mira Shah" in (out or ""))
+        ok("not the thread that was open", "Alex" not in (out or ""))
 
         # THE FALLBACK IS KEPT. A draft made before pinning existed, or one the model wrote
         # without naming anyone, still sends to the conversation the owner has open.
         sent.clear()
-        assistant.send_if_asked(_Chat(""), "send it", viewing="Stanley Leong")
-        eq("with nothing pinned, the open thread is still used", sent, ["Stanley Leong"])
+        assistant.send_if_asked(_Chat(""), "send it", viewing="Alex Morgan")
+        eq("with nothing pinned, the open thread is still used", sent, ["Alex Morgan"])
 
         # AND AN EXPLICIT NAME OUTRANKS BOTH — the owner saying it out loud is the strongest
         # signal there is.
         sent.clear()
-        assistant.send_if_asked(_Chat("Cen Lee"), "send it to Pauline", viewing="Stanley Leong")
+        assistant.send_if_asked(_Chat("Mira Shah"), "send it to Pauline", viewing="Alex Morgan")
         eq("a spoken recipient wins over the pin and the screen", sent, ["Pauline"])
 
     # AN AMBIGUOUS PIN IS REFUSED, NOT GUESSED. The pin is whatever the model typed into
@@ -5168,9 +5169,9 @@ def test_a_draft_goes_to_who_it_was_written_for() -> None:
     sent.clear()
     with mock.patch.object(secretary_tools, "reply_to", _reply_to), \
          mock.patch.object(secretary_tools, "resolve_asker",
-                           lambda w: ("", "Two people are called Cen — say which.")), \
+                           lambda w: ("", "Two people are called Mira — say which.")), \
          mock.patch.object(tools, "_display_for", lambda k: k):
-        out = assistant.send_if_asked(_Chat("Cen"), "send it", viewing="Stanley Leong")
+        out = assistant.send_if_asked(_Chat("Mira"), "send it", viewing="Alex Morgan")
         eq("an ambiguous pin sends nothing at all", sent, [])
         ok("and says why rather than picking one", "Two people" in (out or ""))
 
@@ -5179,21 +5180,21 @@ def test_a_draft_goes_to_who_it_was_written_for() -> None:
     # draft marked sent on disk.
     def _held(asker, text, *a, **k):
         return f"Closed: nothing. HELD for delivery — {asker} has never written in."
-    chat = _Chat("Cen Lee")
+    chat = _Chat("Mira Shah")
     with mock.patch.object(secretary_tools, "reply_to", _held), plain, \
          mock.patch.object(tools, "_display_for", lambda k: k):
         out = assistant.send_if_asked(chat, "send it")
     ok("a held message is not reported as sent", not (out or "").startswith("Sent"))
-    ok("it says it is queued, and for whom", (out or "").startswith("Queued for Cen Lee"))
+    ok("it says it is queued, and for whom", (out or "").startswith("Queued for Mira Shah"))
     eq("and the draft is recorded as held, not delivered", chat.noted[1:], (False, True))
 
     # THE MARK ON DISK. Held consumes the draft, as sent does, so "send it" twice cannot queue it
     # twice — but it is not marked sent, which is what said "Sent" after a reload.
     oc = assistant.OwnerChat.__new__(assistant.OwnerChat)
-    oc.shown = [{"q": "reply to Cen", "a": "Hi Cen", "draft": True, "draft_for": "Cen Lee"}]
+    oc.shown = [{"q": "reply to Mira", "a": "Hi Mira", "draft": True, "draft_for": "Mira Shah"}]
     with mock.patch.object(assistant.OwnerChat, "_persist", lambda self: None), \
          mock.patch.object(assistant.OwnerChat, "_record", lambda self, *a, **k: None):
-        oc.note_sent("send it", "Queued for Cen Lee", delivered=False, held=True)
+        oc.note_sent("send it", "Queued for Mira Shah", delivered=False, held=True)
     ok("the held draft is not marked sent", not oc.shown[0].get("sent"))
     ok("it is marked held", oc.shown[0].get("held") is True)
     eq("and a second send finds nothing to send", oc.last_draft(), "")
@@ -5210,20 +5211,20 @@ def test_the_agent_finds_a_sender_by_the_name_it_was_shown() -> None:
     import tempfile
     import unittest.mock as mock
     from agentduet_desktop import paths, tools
-    uid = "d7553b51-6567-11f1-a64a-a9511a89ac64"
+    uid = "00000000-0000-4000-8000-000000000002"
     with tempfile.TemporaryDirectory() as d:
         run = pathlib.Path(d)
-        (run / "sessions.json").write_text(_json.dumps({uid: {"display": "Cen Lee"}}))
+        (run / "sessions.json").write_text(_json.dumps({uid: {"display": "Mira Shah"}}))
         log = run / "queries.jsonl"
         log.write_text(_json.dumps({"network": "DDUET", "asker": uid, "question": "dinner at 7?",
                                     "at": "2026-09-04T11:20:00"}) + "\n")
         with mock.patch.object(paths, "RUN", run), mock.patch.object(tools, "LOG", log):
             listed = tools.read_messages()
-            by_name = tools.read_messages("Cen Lee")
-            by_first = tools.read_messages("cen")
+            by_name = tools.read_messages("Mira Shah")
+            by_first = tools.read_messages("mira")
             by_uid = tools.read_messages(uid)
             other = tools.read_messages("Pauline")
-    ok("the summary names her", "Cen Lee" in listed)
+    ok("the summary names her", "Mira Shah" in listed)
     ok("and her name finds the message it listed", "dinner at 7?" in by_name)
     ok("in any case, and by part of it", "dinner at 7?" in by_first)
     ok("the identifier still finds her", "dinner at 7?" in by_uid)
@@ -5238,53 +5239,53 @@ def test_a_caller_is_named_by_the_owner_then_contacts_then_the_message() -> None
     import unittest.mock as mock
     from agentduet_desktop import names, tools
     root = pathlib.Path(__file__).parent.parent
-    num, wa, uid = "+6555500101", "6591234567", "d7553b51-6567-11f1-a64a-a9511a89ac64"
+    num, wa, uid = "+12025550101", "6591234567", "00000000-0000-4000-8000-000000000002"
     with tempfile.TemporaryDirectory() as d:
         d = pathlib.Path(d)
         run = d / "run"; run.mkdir()
         (run / "sessions.json").write_text(_json.dumps({wa: {"display": "WA Name"},
                                                          num: {"display": "Profile"}}))
         (run / "contacts.json").write_text(_json.dumps({"access": "allowed",
-                                                         "names": {num: "Cen Lee"}}))
+                                                         "names": {num: "Mira Shah"}}))
         with mock.patch.object(names, "TYPED", d / "names.json"), \
              mock.patch.object(names, "CONTACTS", run / "contacts.json"), \
              mock.patch.object(names, "WANTED", run / "contacts-wanted.json"), \
              mock.patch.object(names.paths, "RUN", run):
-            eq("Contacts beats the name a message carried", names.name_for(num), "Cen Lee")
+            eq("Contacts beats the name a message carried", names.name_for(num), "Mira Shah")
             eq("the message's name is used where Contacts has none", names.name_for(wa), "WA Name")
             eq("nothing at all shows the number", names.display("+6511112222"), "+6511112222")
-            names.set_typed(num, "  Cen  (dinner)  ")
-            eq("what the owner typed beats Contacts, tidied", names.name_for(num), "Cen (dinner)")
+            names.set_typed(num, "  Mira  (dinner)  ")
+            eq("what the owner typed beats Contacts, tidied", names.name_for(num), "Mira (dinner)")
             eq("and says where it came from", names.source_of(num), "typed")
             names.set_typed(num, "")
-            eq("clearing it brings the Contacts name back", names.name_for(num), "Cen Lee")
-            eq("the assistant reads the same name", tools._display_for(num), "Cen Lee")
+            eq("clearing it brings the Contacts name back", names.name_for(num), "Mira Shah")
+            eq("the assistant reads the same name", tools._display_for(num), "Mira Shah")
             eq("and list_calls shows name and number", tools._caller_label(num),
-               "Cen Lee (+6555500101)")
-            ok("a call is found by the name it is shown by", tools._is_them("cen", num, None))
+               "Mira Shah (+12025550101)")
+            ok("a call is found by the name it is shown by", tools._is_them("mira", num, None))
             other = "+6522223333"
             (run / "contacts.json").write_text(_json.dumps({"access": "allowed",
-                "names": {num: "Cen Lee", other: "Lee Two"},
-                "people": {num: {"name": "Cen Lee", "emails": ["cen@example.com", "c@work.com"],
+                "names": {num: "Mira Shah", other: "Shah Two"},
+                "people": {num: {"name": "Mira Shah", "emails": ["mira@example.com", "c@work.com"],
                                  "id": "ABC:ABPerson"},
-                           other: {"name": "Lee Two", "emails": [], "id": "DEF:ABPerson"}}}))
+                           other: {"name": "Shah Two", "emails": [], "id": "DEF:ABPerson"}}}))
             from agentduet_desktop import links
-            eq("an email is found by the name the hub shows", links.recipient("cen lee"),
-               ("cen@example.com", ["c@work.com"]))
-            eq("and by the number", links.recipient(num)[0], "cen@example.com")
-            eq("and by part of the name", links.recipient("Cen")[0], "cen@example.com")
-            eq("but a part two people share gives none", links.recipient("Lee"), ("", []))
+            eq("an email is found by the name the hub shows", links.recipient("mira shah"),
+               ("mira@example.com", ["c@work.com"]))
+            eq("and by the number", links.recipient(num)[0], "mira@example.com")
+            eq("and by part of the name", links.recipient("Mira")[0], "mira@example.com")
+            eq("but a part two people share gives none", links.recipient("Shah"), ("", []))
             eq("an address passes through untouched", links.recipient("x@y.com"), ("x@y.com", []))
-            eq("a card with no email gives no recipient", links.recipient("Lee Two"), ("", []))
+            eq("a card with no email gives no recipient", links.recipient("Shah Two"), ("", []))
             eq("a name nobody who called has is not searched for", links.recipient("Stranger"),
                ("", []))
-            names.set_typed(other, "Cen Lee")
+            names.set_typed(other, "Mira Shah")
             eq("two people shown as one name give no recipient, not a guess",
-               links.recipient("Cen Lee"), ("", []))
+               links.recipient("Mira Shah"), ("", []))
             names.set_typed(other, "")
             eq("the hub is told which card to open", names.contact(num).get("id"), "ABC:ABPerson")
             # A rename written through to Contacts: typed at once, dropped once Contacts agrees.
-            names.set_typed(num, "Cen Lee")
+            names.set_typed(num, "Mira Shah")
             names.set_typed(other, "Someone Else")
             names.prune_typed()
             ok("a typed name Contacts now agrees with is dropped, so Contacts' next edit shows",
@@ -6260,8 +6261,8 @@ def test_qwen3_asr_is_the_speech_engine() -> None:
          mock.patch.object(_owner, "name", lambda: _owner.DEFAULT_NAME):
         eq("a language Qwen lacks, and no name, gets no context at all", t.qwen_context(), "")
     with mock.patch.dict(os.environ, {"SECRETARY_STT_LANGUAGE": "ta", "OWNER_NAME": "Pauline"}):
-        eq("a language Qwen lacks still gets the names", t.qwen_context("Cen Lee"),
-           "The owner of this phone is Pauline. The other party is probably Cen Lee.")
+        eq("a language Qwen lacks still gets the names", t.qwen_context("Mira Shah"),
+           "The owner of this phone is Pauline. The other party is probably Mira Shah.")
     with mock.patch.dict(os.environ, {"SECRETARY_STT_LANGUAGE": "en", "OWNER_NAME": "Pauline"}):
         ok("the owner's name is a hint, beside the language",
            t.qwen_context().endswith("The owner of this phone is Pauline."), t.qwen_context())
@@ -6781,9 +6782,8 @@ def test_unread_badge() -> None:
     ok("the row shows the count, except for the person on screen",
        "p.unread && p.who !== PICKED" in hub)
     ok("and the poll notices a count change", "${p.unread || 0}" in hub)
-    # NO CARRIER BRAND IN THE PAGES (Stanley, 2026-09-25): which "Power" connector can reach this
-    # app is not decided, so nothing may say "Power Mobile".
-    pages = [f for f in src.glob("*.html")]
+    # NO CARRIER BRAND IN THE HEADER (2026-09-25): assert the generic product title and
+    # number-only line directly, without publishing a partner name as a forbidden string.
     # THE SANDBOX (App Store spike, 2026-09-29): aiohttp reads the MIME files AT IMPORT, and one
     # the sandbox forbids raises. So the filter has to run in entry.py BEFORE the cli import, and
     # has to test by opening, since os.access reports the Unix permissions.
@@ -6825,8 +6825,9 @@ def test_unread_badge() -> None:
     ok("the App Store build asks for no hardened-runtime exception",
        "cs." not in (pathlib.Path(__file__).parent.parent / "packaging"
                      / "entitlements-appstore.plist").read_text().split("-->", 1)[1])
-    ok("no page names a carrier", not [f.name for f in pages
-                                       if "power mobile" in f.read_text(encoding="utf-8").lower()])
+    ok("the hub title uses only the product name", "<title>AgentDuet</title>" in hub)
+    ok("the line is only the owner's or learned number, without a carrier label",
+       "$('phone').textContent = D.phone || D.line || '';" in hub)
     ok("the connection light sits beside the number", 'id="conn"' in hub and 'id="lineBadge"' not in hub)
     # THE FINISHED TRANSCRIPT IN THE CAPTIONS' LAYOUT, so replacing the captions after a call
     # reads as the text improving rather than the balloons vanishing (2026-09-28).
@@ -6844,9 +6845,9 @@ def test_appointments_are_a_tool() -> None:
     soon = (datetime.now() + timedelta(days=3)).strftime("%Y-%m-%d") + " 12:00"
     at = datetime.now().isoformat(timespec="seconds")
     seen = {"them: lunch?": {"title": "Lunch at the office", "start": soon, "end": "", "when": ""}}
-    with mock.patch.object(calls, "by_person", lambda: {"+6555500104": [{"at": at, "call_id": "c1"}]}), \
+    with mock.patch.object(calls, "by_person", lambda: {"+12025550103": [{"at": at, "call_id": "c1"}]}), \
          mock.patch.object(calls, "since",
-                           lambda cut: [{"at": at, "call_id": "c1", "caller": "+6555500104"}]), \
+                           lambda cut: [{"at": at, "call_id": "c1", "caller": "+12025550103"}]), \
          mock.patch.object(carry, "call_audio", lambda r, c: (TMP, ["x.wav"])), \
          mock.patch.object(carry, "transcript_of", lambda n, f: "them: lunch?"), \
          mock.patch.object(tools, "rows", lambda: []), \
@@ -6854,7 +6855,7 @@ def test_appointments_are_a_tool() -> None:
                            lambda texts: {"k": seen[t] for t in texts if t in seen}):
         out = tools.list_appointments()
     ok("an appointment agreed on a call is listed with when, what and who",
-       soon in out and "Lunch at the office" in out and "+6555500104" in out and "upcoming" in out, out)
+       soon in out and "Lunch at the office" in out and "+12025550103" in out and "upcoming" in out, out)
     ok("it sits with the recorder's tools, beside list_calls", "list_appointments" in tools.RECORDER_TOOLS)
     ok("and its result counts as a stranger's words", "list_appointments" in _a.TAINTING)
     body = (pathlib.Path(__file__).parent.parent / "src/agentduet_desktop/assistant.py").read_text()
@@ -6875,9 +6876,9 @@ def test_logs_can_be_exported() -> None:
     (run / "daemon.log").write_text(
         'GET /api/panel?t=Cm6ShSlph7nVJaPNwbAlbA HTTP/1.1\n'
         'connect with api_key=sk-live-123 and Authorization: Bearer eyJhbGciOi.x.y\n'
-        '{"refresh_token": "rt-abc"} call from +6555500102\n')
+        '{"refresh_token": "rt-abc"} call from +12025550102\n')
     (run / "permissions.json").write_text('{"documents": "granted"}')
-    (run / "contacts.json").write_text('{"access": "allowed", "read": 3, "names": {"+65": "Cen"}}')
+    (run / "contacts.json").write_text('{"access": "allowed", "read": 3, "names": {"+65": "Mira"}}')
     (run / "owner_chat.json").write_text('{"secret": "chat"}')
     (TMP / ".env").write_text("AGENTDUET_API_KEY=sk-live-123")
     with mock.patch.object(paths, "RUN", run):
@@ -6888,11 +6889,11 @@ def test_logs_can_be_exported() -> None:
        and "t=REDACTED" in log, log)
     ok("and anything else shaped like a secret", "sk-live-123" not in log and "eyJhbGciOi" not in log
        and "rt-abc" not in log, log)
-    ok("the numbers stay — they are what a diagnosis needs", "+6555500102" in log)
+    ok("the numbers stay — they are what a diagnosis needs", "+12025550102" in log)
     ok("the chat, the credentials and the recordings never go in",
        not any(n in names for n in ("owner_chat.json", ".env", "oauth.json")))
     access = z.read("contacts-access.json").decode()
-    ok("Contacts: whether access was given, never the names", "allowed" in access and "Cen" not in access)
+    ok("Contacts: whether access was given, never the names", "allowed" in access and "Mira" not in access)
     ok("it says which build it came from", "about.json" in names and "README.txt" in names)
     root = pathlib.Path(__file__).parent.parent
     app = (root / "macos/Sources/AgentDuetShell/AppDelegate.swift").read_text()
@@ -6911,11 +6912,11 @@ def test_briefs_are_about_the_right_person() -> None:
     from agentduet_desktop import assistant as _a, brief, calls, llm, names, owner, tools
     run = TMP / "brief-run"
     (run / "briefs").mkdir(parents=True, exist_ok=True)
-    cen, kc = "+6555500102", "+6555500104"
+    mira, wei = "+12025550102", "+12025550103"
     chat = run / "owner_chat.json"
     chat.write_text(_json.dumps([
-        {"q": "what time is the meeting?", "a": "I need to run a tool.", "at": "2026-09-30T15:00:00", "about": cen},
-        {"q": "Help me email Kok Choong", "a": "Drafted.", "at": "2026-09-30T15:01:00", "about": cen},
+        {"q": "what time is the meeting?", "a": "I need to run a tool.", "at": "2026-09-30T15:00:00", "about": mira},
+        {"q": "Help me email Wei Ming", "a": "Drafted.", "at": "2026-09-30T15:01:00", "about": mira},
     ]))
     seen = {}
     class _Model:
@@ -6923,34 +6924,34 @@ def test_briefs_are_about_the_right_person() -> None:
             seen.setdefault("prompts", []).append(prompt)
             seen["prompt"] = "\n".join(seen["prompts"])
             return "NONE" if "OPEN items" in prompt else "A friend from the badminton club."
-    shown = {cen: "Cen", kc: "Ong Kok Choong"}
+    shown = {mira: "Mira", wei: "Tan Wei Ming"}
     with mock.patch.object(brief.paths, "RUN", run), \
          mock.patch.object(_a.OwnerChat, "STORE", chat), \
          mock.patch.object(calls, "recent", lambda *a: []), \
-         mock.patch.object(calls, "by_person", lambda: {cen: [], kc: []}), \
-         mock.patch.object(calls, "people", lambda: {cen: "", kc: ""}), \
+         mock.patch.object(calls, "by_person", lambda: {mira: [], wei: []}), \
+         mock.patch.object(calls, "people", lambda: {mira: "", wei: ""}), \
          mock.patch.object(calls, "for_person", lambda who, limit=None: []), \
          mock.patch.object(names, "name_for", lambda w, seen=None: shown.get(w, "")), \
          mock.patch.object(llm, "configured", lambda: True), \
          mock.patch.object(llm, "client", lambda *a: _Model()), \
-         mock.patch.object(owner, "name", lambda: "Stanley"):
-        brief.update(cen)
+         mock.patch.object(owner, "name", lambda: "Alex"):
+        brief.update(mira)
         got = seen.get("prompt", "")
-        ok("the brief is told who it is about, by name", "THIS BRIEF IS ABOUT: Cen (+6555500102)" in got, got[:300])
+        ok("the brief is told who it is about, by name", "THIS BRIEF IS ABOUT: Mira (+12025550102)" in got, got[:300])
         ok("a question on their page that names nobody is about them", "what time is the meeting?" in got)
-        ok("a question on their page about someone else is NOT", "Kok Choong" not in got.split("NEW INFORMATION")[1])
+        ok("a question on their page about someone else is NOT", "Wei Ming" not in got.split("NEW INFORMATION")[1])
         ok("only the owner's words go in, never the assistant's", "I need to run a tool" not in got)
         seen.clear()
-        out = brief.correct(cen, "Cen is not Kok Choong; the 2:30 meeting was on 30 September")
+        out = brief.correct(mira, "Mira is not Wei Ming; the 2:30 meeting was on 30 September")
         cp = seen.get("prompt", "")
         ok("a correction goes to both passes as the owner's, in its own section",
-           cp.count("CORRECTION FROM Stanley") == 2 and cp.rstrip().endswith("on 30 September"), cp[-300:])
+           cp.count("CORRECTION FROM Alex") == 2 and cp.rstrip().endswith("on 30 September"), cp[-300:])
         ok("and is not a conversation", "never mention the correction itself" in cp and "(nothing new)" in cp)
         ok("and the corrected brief is saved and shown, rendered by code", out.startswith("Corrected.") and
-           brief.load(cen).get("summary", "").startswith("About: A friend from the badminton club."))
-        ok("a name resolves to the one person it fits", names.resolve("Kok Choong") == kc)
+           brief.load(mira).get("summary", "").startswith("About: A friend from the badminton club."))
+        ok("a name resolves to the one person it fits", names.resolve("Wei Ming") == wei)
         with mock.patch.object(tools.people, "exists", lambda w: False):
-            said = tools.who_is("Cen")
+            said = tools.who_is("Mira")
         ok("asked about someone by name, who_is shows their summary, not 'no profile'",
            "Summary (a running brief" in said and "About: A friend" in said, said)
     ok("and the summary tool says it is one", "summary" in (tools.read_brief.__doc__ or "").lower())
@@ -6958,7 +6959,7 @@ def test_briefs_are_about_the_right_person() -> None:
     ok("the assistant's memory is folded from the owner's words only, never its own replies",
        "Assistant: {t['a']}" not in rsrc and "{who}: {t['q']}" in rsrc)
     ok("a reply claiming it called a tool, with none run, is caught",
-       bool(_a.OwnerChat.LOOKED.search("I have called `read_messages` for Kok Choong")))
+       bool(_a.OwnerChat.LOOKED.search("I have called `read_messages` for Wei Ming")))
     ok("who_is counts as a stranger's words now that it carries the brief", "who_is" in _a.TAINTING)
     ok("the assistant can read a brief, and it counts as a stranger's words",
        "read_brief" in tools.RECORDER_TOOLS and "read_brief" in _a.TAINTING)
@@ -7091,7 +7092,7 @@ def test_cards_stay_after_open() -> None:
         with _m.patch.object(_p, "RUN", tmp), \
              _m.patch.object(assistant, "_proposals", lambda: store["rows"]), \
              _m.patch.object(assistant, "_save_proposals", lambda rows: store.update(rows=list(rows))):
-            store = {"rows": [{"id": "p1", "tool": "draft_email", "args": {"to": "Kok Choong"}},
+            store = {"rows": [{"id": "p1", "tool": "draft_email", "args": {"to": "Wei Ming"}},
                               {"id": "p2", "tool": "add_skill", "args": {"name": "x", "how": "y"}}]}
             opened = []
             fake = {"draft_email": (lambda **a: opened.append(a) or "Opened a draft", None),
@@ -7552,18 +7553,18 @@ def test_build_lock_and_floor() -> None:
 
 def test_hint_never_spoken() -> None:
     """The speech model's hint must never come back as something somebody said (2026-10-06: a
-    tester's transcript opened "The owner of this phone is Power Mobile.")."""
+    tester's transcript opened "The owner of this phone is Example Mobile.")."""
     print("\n  -- the speech hint is never transcribed --")
     import pathlib as _p
     from agentduet_desktop import transcribe as tr
     hint = ("This is a phone call. The language is most likely English, but other languages are "
-            "possible and speakers may mix languages. The owner of this phone is Power Mobile.")
+            "possible and speakers may mix languages. The owner of this phone is Example Mobile.")
     eq("a hint sentence before real words goes, the words stay",
-       tr._strip_context("The owner of this phone is Power Mobile. Hello. Hello. Testing one two three.", hint),
+       tr._strip_context("The owner of this phone is Example Mobile. Hello. Hello. Testing one two three.", hint),
        "Hello. Hello. Testing one two three.")
     eq("the whole hint read back is nothing (measured: it came back whole, twice)",
        tr._strip_context(hint, hint), "")
-    eq("whatever the case and punctuation", tr._strip_context("the owner of this phone is power mobile", hint), "")
+    eq("whatever the case and punctuation", tr._strip_context("the owner of this phone is example mobile", hint), "")
     eq("real speech is untouched", tr._strip_context("Yeah. Sure. I will see you tonight.", hint),
        "Yeah. Sure. I will see you tonight.")
     eq("and with no hint, nothing changes", tr._strip_context("This is a phone call.", ""), "This is a phone call.")
@@ -7594,7 +7595,7 @@ def test_call_language_default() -> None:
             eq("THE OWNER'S SETTING WINS", owner.call_language(), "vi")
         with _m.patch.object(owner, "language", lambda: ""):
             eq("a blank setting takes the computer's language", owner.call_language(), "en")
-            with _m.patch.object(owner, "name", lambda: "Power Mobile"):
+            with _m.patch.object(owner, "name", lambda: "Example Mobile"):
                 ok("so the hint is never the name alone",
                    tr.qwen_context().startswith("This is a phone call. The language is most likely English"),
                    tr.qwen_context())
@@ -7903,8 +7904,8 @@ def test_list_calls_counts() -> None:
        one.splitlines()[0])
     eq("each line says which way the call went", out.splitlines()[1].split("  ")[1], "+6591111111 called the owner")
     eq("the label a tool printed is read back as its number",
-       [tools._who_number(x) for x in ("Pauline (+6555500103)", "+6555500103", "Pauline", "")],
-       ["+6555500103", "+6555500103", "Pauline", ""])
+       [tools._who_number(x) for x in ("Pauline (+12025550104)", "+12025550104", "Pauline", "")],
+       ["+12025550104", "+12025550104", "Pauline", ""])
     src = (pathlib.Path(__file__).parent.parent / "src/agentduet_desktop/tools.py").read_text()
     ok("every person lookup in the tools reads the label back",
        src.count("names.resolve(_who_number(who))") == 4 and "people.add_note(_who_number(who)" in src
@@ -7919,7 +7920,7 @@ def test_list_calls_counts() -> None:
     ok("a follow-up asking the default runs for the conversation's period, and the result says so",
        args == {"days": "14"} and "last 14 days" in note)
     eq("so does one with a phone number in it, which is no period",
-       oc._keep_period("list_calls", {}, "How many calls came from +6555500101?")[0], {"days": "14"})
+       oc._keep_period("list_calls", {}, "How many calls came from +12025550101?")[0], {"days": "14"})
     eq("an owner who names a period gets it",
        oc._keep_period("list_calls", {"days": "7"}, "And in the last 7 days?"), ({"days": "7"}, ""))
     eq("other tools are untouched", oc._keep_period("read_brief", {"who": "x"}, "who?"), ({"who": "x"}, ""))

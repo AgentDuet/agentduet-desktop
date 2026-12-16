@@ -2,6 +2,9 @@
 
 The release package for **AgentDuet Desktop**, which runs on the owner's machine.
 
+Personal and commercial details in examples are anonymized; dates and measurements retain the
+original observations. See `docs/test-data.md` for the synthetic fixture conventions.
+
 Split out of `../secretary-sample/` on 2026-07-30. That folder still exists and still runs the
 POC demo — **do not assume a change here is there, or vice versa.** They will diverge; this one
 is the deliverable.
@@ -63,7 +66,7 @@ which is a MODE, not a preference — see the trunk-use-case section at the end.
 ## TWO EDITIONS, ONE CODEBASE (2026-10-03)
 
 **The recorder also ships ALONE, as its own app with no AI in it.** A telco partner is launching
-it with their Power SIM connector, and their security review treats anything AI, transcription
+it with their SIM connector, and their security review treats anything AI, transcription
 included, as a separate product they do not endorse. So that build must CONTAIN no AI. Switching
 it off is not enough, because a reviewer checks by listing the bundle. Our quarantine flags keep
 code IN on purpose, so they are the wrong tool here.
@@ -263,7 +266,7 @@ AgentDuet Recorder (`recorder-v0.1.0b7`) and AgentDuet AI (`ai-v0.1.0b7`) share 
 and nothing else. Each is built with `build.yml` and `edition:` full, recorder or ai, verified,
 released under its own tag, and attached from its own run. Each app's update check reads only
 its own prefix (`update.PREFIX`), so a recorder is never linked to a page offering another app.
-Windows and Linux are not built. The full app still ships: Singtel is one telco of many.
+Windows and Linux are not built. The full app still ships: the partner is one telco of many.
 
 **A TAG BUILDS NOTHING (since 2026-10-20).** It used to: `build.yml` ran on `push: tags`, so
 every release built each app twice, and the tag's build was never the one shipped (step 4 attaches
@@ -363,7 +366,7 @@ do not generalise one into the others.
 
 - **EVERY CHANGE GOES THROUGH A PULL REQUEST WITH A SECOND REVIEW (since 2026-10-21).** This
   replaced "push without asking", which held while Stanley was the only maintainer. The
-  open-source release procedure (security-grc, sections 3.6-3.8) makes a second maintainer's
+  open-source release procedure makes a second maintainer's
   review the standard, and the `main` ruleset enforces it: 1 approval from someone other than the
   author, approvals dismissed on a new push, and the `DCO` and `tests` checks required.
   Maintainers: Stanley, Samip (`samip4444`, admin) and Harshal (`harshal-ships`, maintain).
@@ -651,8 +654,8 @@ Break one of these and the secretary is a different product.
 
 - **This file** — how to work here: layout, working rules, invariants, gotchas that bite.
 - **`docs/design.md`** — decisions and what would reverse them.
-- **`docs/platform.md`** — what we know about Nexus, wss-edge and the SDK, and how we learned
-  each thing. **Reference about somebody else's system**, which is why it is separate: it cannot
+- **`docs/platform.md`** — the SDK integration contracts and dated observations that the desktop
+  relies on. **Reference about somebody else's system**, which is why it is separate: it cannot
   be read off our code, and it is the most expensive knowledge here to re-derive.
 - **`docs/limits.md`** — what grows per call, where each part stops, and what a shared system of
   ~500 users would break. Measured numbers are marked; update it when a limit moves.
@@ -694,11 +697,11 @@ derived from no longer exists, it is the only place that says so.
       user-facing text names dduet, because its login page is being rebranded AgentDuet. The
       daemon sends `provider=nexus` (`oauth.PROVIDER`) and ignores any provider a page sends, so
       no page names one. A dduet sign-in may carry no email: name the account with
-      `oauth.account_label()`. A Google sign-in is a DIFFERENT account upstream (wss-edge keys
+      `oauth.account_label()`. A Google sign-in is a DIFFERENT account upstream (the platform keys
       identity on provider and subject, not email), so its connectors do not follow the owner.
       **THE CONNECTOR CLAIM RIDES THE TOKEN FAMILY, which cost an afternoon.** Sign-in kept
-      returning `9410b337-…` — the connector the DEV server minted on 2026-08-31 — instead of
-      the production `bb27e3d4-…`, and it CONNECTED to `wss-prod` happily, so nothing looked
+      returning the old development connector instead of the intended production connector,
+      and it CONNECTED successfully, so nothing looked
       wrong. The platform team's answer: the connector is bound to the token, and the old token
       had not been revoked. Re-signing-in reissues the same claim until the old refresh chain is revoked. So
       after any connector change upstream, the token family must be revoked or the app keeps
@@ -799,8 +802,8 @@ derived from no longer exists, it is the only place that says so.
       measured, a "Hi" came back Cantonese, an "uh" Chinese, a 2.7 s "okay" Thai.
       Whisper stays as a tier, not deleted; an explicit Whisper name in `## Transcription` keeps it.
       **NAMES ARE HINTS TOO** (2026-09-30): the owner's name, and the other party's when the owner
-      knows it, are added to that context — "三，李三" became "Stanley, Stanley" where he said it, and
-      a name given but never spoken appeared nowhere. **Longer context was measured and REJECTED:**
+      knows it, are added to that context — a misheard phrase became the correct owner name where
+      it was spoken, and a name given but never spoken appeared nowhere. **Longer context was measured and REJECTED:**
       the mix's transcript as context came back AS the transcript (a 1.5 s piece returned the whole
       call); a Gemma summary of the mix changed nothing but a Thai misread, for 7 s more a call.
       **Gemma 4 E4B's own audio input was measured the same day and is far worse** — English read
@@ -808,7 +811,7 @@ derived from no longer exists, it is the only place that says so.
       10 pm", Mandarin lost, and twice Qwen's time. Two models is the price; it is worth paying.
       **Re-measured 2026-10-09, same verdict**, on 9 call sides with three prompts: Google's own ASR
       prompt ("Transcribe … in English into English text" + its format rules), our mixed-language
-      hint, and none. 2.3x Qwen's time. Worse on English ("Sandy Leong", "567" for 5678, "Chapiem" for
+      hint, and none. 2.3x Qwen's time. Worse on English (a misheard owner name, "567" for 5678, "Chapiem" for
       "four PM"), and every prompt switched language mid-call on unclear audio — German with
       English pinned; Korean, Hindi and Arabic with no hint. Our hint fixed one name and then came
       back verbatim as the transcript of a silent piece. Its one edge: English words inside
@@ -823,7 +826,7 @@ derived from no longer exists, it is the only place that says so.
       loop, 2.2x the time); the one word fixed both sides of the call at no cost, though any hint
       change nudges a few unrelated words. So there is no built-in list, and no model edits text.
       **THE HINT LEAKED INTO A TRANSCRIPT, fixed 2026-10-06:** on a piece the model could not make
-      out it read the context back as speech ("The owner of this phone is Power Mobile."; the full
+      out it read the context back as speech ("The owner of this phone is Example Mobile."; the full
       hint, twice, on a re-run). `_strip_context` removes every hint sentence in `qwen_piece`, and a
       blank `## Language` now takes the Mac's own (`owner.call_language`), so the hint is never the
       name alone.
@@ -967,7 +970,7 @@ derived from no longer exists, it is the only place that says so.
       refused past ~1,800 characters (a three-minute call is about 3,400 encoded) and cannot
       carry an attachment at all. Our sign-in is federated, so this install holds an AgentDuet
       token and never a Google one — the route is `gmail.send` through a verified app of our
-      own, or wss-edge brokering the scope. A platform decision; ask before designing around it.
+      own, or the platform brokering the scope. A platform decision; ask before designing around it.
 
 **Updating — stage one of three is in**
 
@@ -1151,7 +1154,7 @@ reverse it, is in `docs/design.md`, *The model: local, and the machine picks it*
       `llama_get_logits_ith`), kept only at `LANGUAGE_NAME_SURE` 0.9 — deny by default, and one
       call never shows. Through the real path: 15/16 (Malay, Indonesian, Tagalog, romanised Tamil
       and Thai, Thai script; Spanish and Singlish named nothing; one short Malay line denied). The
-      decider alone named only 4/9. Thai was added for AIS. **Open:** the fact-or-plan sort is not wired yet; the
+      decider alone named only 4/9. Thai was added for a partner. **Open:** the fact-or-plan sort is not wired yet; the
       frozen `.app` has not run it (CI's `status` gate checks the runtime imports); and ~90 MB of
       ONNX Runtime + tokenizers joins the `[local]` extra.
 - [ ] **Gemma 4 E2B/E4B RUN IN GOOGLE'S LiteRT-LM — BUILT 2026-10-09, not yet in a release** (`litert.py`).
@@ -1164,7 +1167,7 @@ reverse it, is in `docs/design.md`, *The model: local, and the machine picks it*
       memory both sit outside a process's footprint (0.9 GB "footprint" at 5.7 GB resident).
       **THREE THINGS THAT BIT, each pinned by a test:**
       - **float16 activations garble numbers past ~3,000 tokens** — the GPU default. The assistant
-        wrote "+65555010" for +6555500105 from a tool result in front of it, 0 of 7 right, while
+        wrote "+1202555105" for +12025550105 from a tool result in front of it, 0 of 7 right, while
         llama.cpp on the same messages got 7 of 7; filler of the same length did it too, so it is
         length, not tools. `ActivationDataType.FLOAT32`: 7 of 7, same first token, 4% slower.
       - **Its repetition penalty looks back over the WHOLE conversation by default**, prompt
@@ -1212,14 +1215,14 @@ reverse it, is in `docs/design.md`, *The model: local, and the machine picks it*
 - [ ] **Connector provisioning.** Every install needs its OWN `AGENTDUET_CONNECTOR_UUID` — one
       client per connector, and a second races `call.answer()`. A new user installs cleanly and
       then stops dead waiting on a human.
-      **An answer is designed, not built** (2026-08-18): wss-edge auto-provisions a connector on
+      **An answer is designed, not built** (2026-08-18): the platform auto-provisions a connector on
       first sign-in, keyed to the verified email, with no org involvement.
       **BUT OAUTH DOES NOT CLOSE THIS ON ITS OWN — proven 2026-09-07.** Signing in minted
-      `bff72a4e-…`, which verified and connected perfectly and received NOTHING: three WhatsApp
+      a new connector, which verified and connected perfectly and received NOTHING: three WhatsApp
       messages were delivered by Meta and vanished, because no business account is bound to
-      that connector. A connector is necessary and not sufficient. The binding lives outside
-      wss-edge, which is TOLD the connector by its caller: an upstream service receives Meta's
-      webhook and decides which connector to forward to. So provisioning must ALSO bind the new
+      that connector. A connector is necessary and not sufficient. Business-account routing is a
+      separate platform responsibility; authenticating the connector does not prove the account
+      is bound to it. So provisioning must ALSO bind the new
       connector to a BA, or a signed-in owner gets a working channel that no message can reach.
       Ask the platform team's WhatsApp owner.
 
@@ -1250,7 +1253,7 @@ reverse it, is in `docs/design.md`, *The model: local, and the machine picks it*
       source=Notarized Developer ID` with a quarantine attribute applied, `stapler validate`
       passes, and it boots. INSTALL.md no longer tells anyone to right-click.
       Signing worked LOCALLY from 2026-09-02 (`packaging/sign-macos.sh`) until **2026-10-21, when it
-      became CI-only**: the open-source release procedure (security-grc, 3.6-3.8) keeps signing
+      became CI-only**: the open-source release procedure keeps signing
       credentials in CI, so the Developer ID keychain and `~/.apple-signing/` were deleted from
       Stanley's Mac. An artifact is still verified before its tag exists — the CI build's, as in
       the Releasing section. `sign-macos.sh` and `appstore-spike.sh` stay, and need credentials
@@ -1282,46 +1285,27 @@ reverse it, is in `docs/design.md`, *The model: local, and the machine picks it*
       substitute. NOTE the first framing here was wrong: `design.md` never claimed this was a
       fence, it OMITTED the limit. Its stated property — the tool cannot choose a destination at
       call time — is real and enforced in `resolve_url`.
-- [x] ~~**Pre-public scrub.**~~ **DONE 2026-08-26.** The two internal hostnames lived in a
-      README that still described `secretary-sample` and the dropped DDUET channel, so it was
-      rewritten rather than patched. No credentials were ever tracked — the only `sk-` match is
-      the deliberate `sk-LEAKED-CANARY` in `test_wasm.py`, and the uuid and phone numbers are
-      placeholders. A real colleague used as sample data is now a made-up one; `Pauline` stays,
-      being fictional and the canonical example across five files. **This file is tracked on
-      purpose:** ~99% of it is why-the-code-is-like-this, which is what a contributor needs.
-      Only live identifiers are withheld.
-- [ ] **OAuth sign-in — BUILT ON BOTH SIDES. What is missing is a deployed URL.**
-      **This entry said "the backend contract is SETTLED, ours is not built" until 2026-08-31,
-      and both halves were wrong by then.** wss-edge merged the whole thing to `main` on
-      2026-08-25: desktop OAuth sign-in, with PKCE, federated login, rotating refresh tokens and
-      a Bearer token at the session and REST doors, plus an end-to-end test covering authorize,
-      callback, provisioning, code exchange, refresh, PKCE-negative, code-replay and
-      stale-refresh-revokes-family against a stub IdP. Tuan said he would build independently
-      first and he did; nobody closed the loop back to us.
-      **Ours is built too:** `oauth.py` has PKCE `begin()`, the token exchange, the store,
-      `signed_in()`, `sign_out()`, `connector_uuid()`, and a loopback `/callback` on an
-      ephemeral port — which is why their side validates loopback redirect URIs.
-      **PROVEN WORKING END TO END, 2026-08-31, against the dev server.** Not a claim from
-      reading code any more: a real Google consent screen, a signed-in B3 staff account, and a
-      connector **auto-provisioned** (`9410b337-…`), minted because that identity had none. Run in a throwaway
-      `AGENTDUET_HOME`; the real instance kept `bb27e3d4-…` and grew no token store.
-      **So the gap is one environment variable, and one deploy.** `AGENTDUET_OAUTH_URL` is unset,
-      so `oauth.available()` is false and the sign-in buttons stay hidden.
-      **Tuan, 2026-08-31: it is on the DEV server, behind VPN, "not on prod yet".** Being behind
-      a VPN is what makes dev useless as the product path — the whole point is that an owner
-      installs the binary and clicks Google, and only B3 staff can reach a VPN'd host.
-      **"Needs VPN" is not true from a machine on B3's internal network.** The dev server answers
-      there over **plain HTTP**; HTTPS times out, which is what makes it look unreachable if you
-      only try HTTPS. A GET to `/oauth/authorize` with our real
-      `client_id` returns `302 → /oauth2/authorization/google`, so **`agentduet-desktop` is
-      already a registered client there** and the loopback redirect passes validation.
-      **THE TRAP, and it is a live-money one:** sign-in provisions a connector on WHATEVER
-      ENVIRONMENT that URL points at (only when the user has none). Point it at dev or staging and this install silently moves off its production
-      connector — the one the DID and the production BA route to. Check
-      `connector.environment()` before and after.
-      **What it closes:** the "Connector provisioning" release blocker above. A new user signs
-      in and gets a connector instead of stopping dead waiting on a human.
-      Credential storage on Windows remains the open risk — see `docs/onboarding-gap.md`.
+- [x] **Public examples and documentation cleanup (2026-12-15).** The earlier pre-public scrub
+      did not cover later additions: real contact details and live platform IDs reappeared in
+      regression fixtures and comments. The reviewed examples now use fictional people, reserved
+      fictional telephone numbers and synthetic identifiers; see `docs/test-data.md`. Partner
+      references are generic, and `docs/platform.md` retains SDK contracts without private
+      deployment or backend implementation notes. This is a current-tree cleanup, not a claim
+      that every historical artifact has been sanitized or that a credential audit has passed.
+      **This file stays tracked:** product intent, working rules and regression lessons remain
+      useful to contributors. Preserve them when removing sensitive example data.
+- [ ] **OAuth sign-in — BUILT; verify delivery as well as connection.** Desktop sign-in uses
+      PKCE, token exchange, refresh-token storage and an ephemeral loopback callback. It was
+      exercised against a development environment on 2026-08-31 and against the public production
+      endpoint on 2026-09-10 (see the recorder's single-sign-on item above).
+      `AGENTDUET_OAUTH_URL` selects the environment. A missing value hides sign-in; changing it
+      can provision a different connector, so use a temporary `AGENTDUET_HOME` for experiments
+      and check `connector.environment()` before and after an authorized change.
+      A successful sign-in does not prove the business account is routed to that connector.
+      A stale connector claim may also persist in a refresh-token family; ask the platform owners
+      to resolve it rather than changing an owner's manual settings, which sign-in overrides.
+      Verify inbound delivery on an authorized test account before calling setup complete.
+      Credential storage on Windows remains open; see `docs/onboarding-gap.md`.
 - [ ] **A B3-proxied model would DELETE deck step 4.** One credential instead of two: the owner
       authorises once and there is no model key to link, because we are the provider. Also keeps
       the knowledge inside B3's boundary, which the current "bring your own key" does not. The
@@ -1332,7 +1316,7 @@ reverse it, is in `docs/design.md`, *The model: local, and the machine picks it*
       the model — which contradicts the whole disclosure pitch, silently, on the owner's behalf.
 - [ ] **Terms of Use and a Privacy Policy — WRITTEN 2026-10-05, shown in setup from b8, not yet reviewed.**
       `src/agentduet_desktop/legal/terms.md` and `privacy.md` (in the package, so setup can
-      show them offline), with input from security-grc. Before this ships, the
+      show them offline), with input from the security team. Before this ships, the
       app had NO terms at all: the Apache `LICENSE` covers the code, not someone recording calls
       with it. **Position: the owner handles their own PDPA and recording consent.** B3 is
       controller of account data and a data intermediary for carried calls, so it keeps its own
@@ -1360,8 +1344,9 @@ reverse it, is in `docs/design.md`, *The model: local, and the machine picks it*
       to platform logs; the platform team must confirm the
       carry path makes no platform-side recording (B3's RoPA lists S3 recordings for other
       products) and stores no WhatsApp content; call-record retention (RoPA says 3 years,
-      security-grc #12); whether excluding liability for the App holds against consumer law, and how it sits with the partner agreement's carve-out (MPA v1.2 8.2(c));
-      and whose terms face a Singtel Recorder user (partner model says theirs). **The Recorder has
+      to confirm with the security team); whether excluding liability for the App holds against
+      consumer law and the partner agreement; and whose terms face a partner-distributed
+      Recorder user (partner model says theirs). **The Recorder has
       its OWN texts** (`legal/recorder/`, 2026-10-05): no AI in them, and its build leaves the full
       texts out (`edition.AI_DATA`); `tests/test_recorder.py` checks the served text names no model.
       **Setup asks for agreement first, before sign-in — BUILT 2026-10-05, Mac only** (`legal.py`,
@@ -1372,79 +1357,34 @@ reverse it, is in `docs/design.md`, *The model: local, and the machine picks it*
 - [ ] **Credential storage on Windows** — use the OS credential store, or say plainly that the
       key is plaintext protected only by file mode.
 
-**Backend, not this package**
+**Platform integration, not this package**
 
-- [x] ~~Identity: does AgentDuet issue a stable identity, and carry the verified property?~~
-      **ANSWERED 2026-08-28, from the Nexus protos — YES to both, and the shape matters.**
-      - **Stable identity = `account_uid`.** Always on the relay as `senderAccountUid`, and the
-        2026-08-10 design makes it required: "Every identity decision keys on an account uid."
-      - **Verified property = `kyc_status`** (`NONE` / `VERIFIED`) on `BaChatUserInfo`. It is
-        NOT on the relay — it comes from `GetBaChatUserInfo`, which the connector plane does not
-        expose yet, so it is unreadable today.
-      - **No anonymous sender exists.** `AccountType` is exactly `{UNSPECIFIED, PERSONAL, BA}` —
-        no guest type — and reaching a BA through its public slug requires SSO. So a stranger
-        arriving at a slug is PSEUDONYMOUS, not anonymous: a stable id always, a readable name
-        sometimes, a verified identity only when KYC says so.
-      **THE TRAP, and it will bite before anything else does: the email is a LABEL, not a KEY.**
-      `people/<identity>.md` and `who_is(asker)` key on "their email or number" — fine for TELCO
-      and WA, wrong for DDUET. The relay's `user_metadata` `{email, name}` is `orElse(null)`,
-      absent entirely on BA-authored relays ("a BA account holds no email row"), and the design
-      doc says outright that "`userEmail` is no longer a dependable identity" because it FLIPS to
-      the staff member's address when a colleague replies as the BA. Key on `account_uid` and
-      treat the email as display and matching only — otherwise a colleague's reply silently
-      writes into the wrong person's file.
-      `SELF_VOUCHING_NETWORKS` gained `"DDUET"` on the strength of the SSO requirement. That is a
-      claim about AUTHENTICATION, not identity verification; `kyc_status` is the stronger signal
-      and should override it the day it is readable.
-- [ ] **Directory/discovery — REOPENED 2026-08-27, then DEFERRED 2026-09-09 with the people
-      list above (same decision, same reason: no effort now, no use case yet).** It was closed on the
-      belief that the DDUET surface was gone. It is not: the BaChat post request's `profile_url`
-      is a **public BA slug**
-      (`dduet.com/<slug>`), and a message may be minted against it INSTEAD of an account uid. So
-      discovery is a URL anyone can hold, and the question is ours again: which slug an install
-      gets, who mints it, and whether a stranger reaching it is a verified asker.
-- [ ] **The DDUET people list and history exist in Nexus; the connector cannot reach them.**
-      Found 2026-08-27 by reading the platform's own BaChat API definitions rather than the SDK. Three RPCs
-      are defined: **`GetBaChatUserInfo`** (`ba_uid` required; a blank `account_uid` returns the
-      BA's WHOLE user list, paginated, sortable by display name), **`ListBaChatSessions`** (the
-      inbox — members, title, `last_message_at`) and **`QueryBaChatMessages`** (history; a blank
-      `session_uid` means every session the caller is a member of).
-      **wss-edge wires exactly ONE baChat path, the agent's post-message call.** The
-      2026-08-10 adaptation design puts `agentListSessions`/`agentQueryMessages` under "Out of
-      scope, deliberately", so this is a plumbing gap, not a missing capability.
-      **DEFERRED BY DECISION, 2026-09-09 (Stanley, from the meetings): the SDK is NOT going to
-      list people.** Not because it cannot — the RPCs above exist and the gap is plumbing — but
-      because the effort is not going there now and NO USE CASE HAS TURNED UP YET. So there is
-      no ask outstanding upstream; do not raise one, and do not design against its arrival.
-      **What reopens it is a use case, not a capability** — the RPCs are not the blocker and
-      never were. Kept in full rather than deleted, per the stub-first rule at the top of this
-      file: the facts above cost a proto read to derive and this is a priority call, not an
-      impossibility.
-      **One limit is deliberate and worth not designing around:** `BaChatUserInfo.emails` is
-      populated ONLY on a single-user lookup — "so a connector can turn one relayed userUid into
-      an emailable participant, not so a whole customer list can be harvested in one call".
-      **SO THE PEOPLE LIST IS OBSERVED-ONLY BY DESIGN NOW, not by limitation.** `list_people`
-      derives from `tools.rows()` — the local `run/queries.jsonl` — unioned with whatever
-      profiles the owner wrote, and `who_is` only ever reads `people/<identity>.md` off disk.
-      Neither has ever called the platform, so the decision above needed no code change
-      (checked 2026-09-09). There is no backfill path anywhere in the package.
-      **The consequence to design around instead: UPTIME IS DATA.** Anything that arrives while
-      the app is off is invisible permanently, `people/` is empty on a fresh install and always
-      will be — there is no "import your history" step and now never will be — and a daemon that
-      dies mid-day leaves a hole that NOTHING RECORDS. That last one is the same silent-failure
-      shape as the rest of this file's 2026-09 findings: the gap produces nothing rather than
-      something. Recording up/down spans so a thread can say "not recording between 14:02 and
-      16:40" is the honest version, and is not built.
-- [ ] **DDUET is BUSINESS-account chat, not the person-to-person app.** The distinction cost a
-      wrong answer on 2026-08-27, so: `AddressNetwork` is exactly `{WA, TELCO, DDUET}`, and DDUET
-      IS BaChat. `BaChatUserInfo` is documented as "the field set of
-      `friend.FriendWithoutIdentitiesResponse`" — so Nexus has a separate **friend** module for
-      person-to-person, and **`grep -rni friend` across all of `wss-edge` returns nothing**. A
-      message someone sends you as a friend in the mobile app is never relayed to a connector.
-      What DOES arrive is anything addressed to a BA the connector is a member of — including a
-      human colleague's reply sent AS that same BA from web or mobile, which lands as ordinary
-      inbound with `senderAccountUid == baUid`. Demoing this means messaging the BA, not the
-      person.
+- [x] **Identity: use the stable account UID, not a display label.** Established during the
+      August 2026 integration: DDUET messages carry a stable account identity. Display name and
+      email metadata may be absent, and an email can reflect the staff member replying for a
+      business account. Key profiles and permissions by account UID; use names and emails only
+      for display and matching. TELCO and WhatsApp continue to use their channel identities.
+      `SELF_VOUCHING_NETWORKS` includes `DDUET` on the basis of sign-in. That establishes
+      authentication, not stronger identity verification; the connector exposes no stronger
+      signal today. Do not claim otherwise.
+- [ ] **Directory/discovery — deferred by decision, 2026-09-09.** Business accounts can have a
+      public slug, but which slug an install receives and who provisions it are platform
+      responsibilities. A concrete use case can reopen this item; no upstream work is requested
+      merely because the platform might support it.
+- [ ] **People lists and history backfill — deferred by decision, 2026-09-09.** The desktop
+      connector has no supported directory or history-read API, and there is no outstanding
+      request to build one. This is a priority decision, not a claim that it is impossible.
+      `list_people` derives from local observed messages and written profiles; `who_is` reads
+      `people/<identity>.md`. A fresh install starts empty. Do not design an import feature
+      around an undocumented backend API or promise that a list endpoint exposes contact emails.
+      **Uptime and delivery gaps remain a product concern.** The dated reconnect-retention
+      observation in `docs/platform.md` is not unlimited backfill. A long offline interval can
+      leave a permanent gap in the local record. Recording up/down spans so a thread can say
+      "not recording between 14:02 and 16:40" remains unbuilt.
+- [ ] **DDUET is business-account chat, not person-to-person chat.** Messages to a personal
+      account do not reach a desktop connector. A human colleague replying as the business
+      account can arrive as ordinary inbound traffic. Demo this by messaging the business
+      account, not an individual, and do not assume every inbound event is an external customer.
 - [x] ~~**Reply over WhatsApp.**~~ **BUILT 2026-08-11** — WhatsApp is now the messaging channel,
       not an unhandled network. `on_incoming_message` accepts `Network.WA`, replies with
       `SendWAMessage` in the `wa_echo_bot.py` shape (`_wa_text`, one helper so the asker reply and
@@ -1453,16 +1393,17 @@ reverse it, is in `docs/design.md`, *The model: local, and the machine picks it*
       months while the SDK enum is "WA", so the intent had never fired. It grants the profile and
       their own history; `knowledge/` is public to everyone either way, so disclosure is unchanged.
 - [x] ~~**Confirm the INBOUND WhatsApp payload shape.**~~ **DONE 2026-09-07, and all three
-      guesses were wrong.** wss-edge passes Meta's webhook envelope straight through, so the
+      guesses were wrong.** The SDK receives Meta's webhook envelope, so the
       body is four levels
       down: `entry[0].changes[0].value.messages[0].text.body`. `participant` is
       `contacts[0].wa_id`. None of the shapes `_first_text` accepted — flat `text.body`, a
-      top-level `messages` array, the old Nexus `parts` — matched it, so the first real message
-      would have been logged as unreadable. Read out of the platform's own logs rather than
-      guessed, and the payload is a verbatim fixture in `tests/test_rules.py` because the
+      top-level `messages` array, the older `parts` format — matched it, so the first real message
+      would have been logged as unreadable. Established from an observed message rather than
+      guessed, and the payload is a sanitized fixture in `tests/test_rules.py` because the
       nesting IS the finding. Every level is iterated rather than indexed at [0]: Meta batches
       entries and changes under load. Status webhooks (delivered/read) share the envelope with
-      no `messages` array and are dropped by `wss-edge`, so we never see a delivery receipt.
+      no `messages` array and were not delivered through this integration, so receipt handling
+      is not proven.
 - [ ] **Per-owner WABA.** **Shared sandbox number** — fine to test, unusable as product until
       per-owner numbers land (~September, on the platform side). The sandbox participant and
       `phone_number_id` are live identifiers and are kept out of this file; ask the platform team.
@@ -1471,7 +1412,7 @@ reverse it, is in `docs/design.md`, *The model: local, and the machine picks it*
       window, after which a free-form reply needs an approved template we do not have.
       **DDUET does not have either limit** (checked 2026-08-27): the 2026-08-10 BaChat adaptation
       gave the connector proactive send — omit `session_uid`, pass the target's account uid as
-      `participant`, and Nexus mints the session. No window, no template. That makes DDUET the
+      `participant`, and the platform creates the session. No window, no template. That makes DDUET the
       cheaper route to held-reply delivery than WhatsApp, and it is the strongest argument for
       carrying both channels rather than treating WA as the replacement.
 - [ ] Unverified askers: `knowledge/` is flat and public. Decide the disclosure tier before
@@ -1586,7 +1527,7 @@ claim anyway, because it is the one a regulated buyer is actually asking about.
       proven with the PAGE's phone; ring, answer, both sides recorded, hang-up and the ring-out
       fallback all need proving again natively. One behaviour changed on purpose: the native phone
       stays connected while the app runs, so a call rings with the window closed and brings it
-      forward — the page rang only while a page was open. At 15:50 a call from `+6555500101` rang in the native dev window, was answered there,
+      forward — the page rang only while a page was open. At 15:50 a call from `+12025550101` rang in the native dev window, was answered there,
       and recorded both sides with real audio (owner peak 20,382, caller 18,918) — through the
       signed app's microphone, so the entitlement, usage string and permission handler all hold.
       The first attempt recorded the owner as exact zeros: a closed lid (see Gotchas). A

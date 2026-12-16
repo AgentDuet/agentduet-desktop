@@ -70,7 +70,7 @@ def set_voice(on: bool) -> None:
 _E164 = re.compile(r"^\+?[0-9][0-9 ()-]{5,}$")
 
 #: E.164 allows at most 15 digits. THE BOUND IS THE POINT, and its absence is what let a
-#: WhatsApp `phone_number_id` — `1151661421362480`, sixteen digits — be displayed as the line
+#: WhatsApp `phone_number_id` — `1000000000000001`, sixteen digits — be displayed as the line
 #: to ring. The character class above rejects a uuid, which is what it was written for, and a
 #: long numeric identifier walks straight past it. Seven at the floor: shorter than any DID this
 #: product will ever answer on.
@@ -155,7 +155,7 @@ def load_number(sessions_file) -> None:
             # the BA's `phone_number_id` and DDUET's is the connector uuid.
             #
             # It showed: after the first real WhatsApp message the header offered
-            # `1151661421362480` as the line's number — sixteen digits of Meta identifier
+            # `1000000000000001` as the line's number — sixteen digits of Meta identifier
             # presented as a number to ring. Keep trying the older rows, since one unusable
             # subscriber does not mean a call never happened.
             set_number(entry["subscriber"])

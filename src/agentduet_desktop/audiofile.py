@@ -14,7 +14,7 @@ compressed — and AgentDuet AI transcribes that copy, through `read` (the cost:
 ELSEWHERE, OR IF THE ENCODER FAILS, the recording stays WAV: a call is never lost to a format.
 Older recordings stay WAV too; every reader takes every kind (`EXTENSIONS`).
 
-MP3 IN AGENTDUET TEAM, WHEN LAME IS INSTALLED (2026-10-23). AIS's customers are used to MP3
+MP3 IN AGENTDUET TEAM, WHEN LAME IS INSTALLED (2026-10-23). A partner's customers are used to MP3
 (Samip). LAME is LGPL, which the open-source procedure does not allow in the app, so the app
 contains none of it: it runs a `lame` the OWNER installed (`brew install lame`), as a separate
 program, the way it runs `afconvert`. With none found, a team recording is `.m4a` as elsewhere.

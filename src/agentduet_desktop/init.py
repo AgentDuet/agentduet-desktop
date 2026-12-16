@@ -394,8 +394,8 @@ def who_you_are(interactive: bool = True) -> None:
     agree that this product needs a name, which is what keeps them from drifting apart.
 
     That is not cosmetic. transcribe.py primes the speech engine with "A call for <name>.", and
-    on a real recording that turned "Spandy Leong" into "Stanley Leong" — it beat moving to a
-    bigger model. A nameless install quietly gets worse transcripts and nothing says so.
+    on a real recording that corrected a misheard owner name — it beat moving to a bigger model.
+    A nameless install quietly gets worse transcripts and nothing says so.
     """
     if not interactive:
         return

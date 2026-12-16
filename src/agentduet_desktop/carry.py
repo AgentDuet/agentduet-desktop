@@ -802,7 +802,7 @@ def register(sm, *, current=None) -> bool:
     # — a desk phone, or the SIM in their hand — arrives as an outgoing announcement, not an
     # incoming call, so subscribing to inbound alone means the app sees nothing at all and the
     # recordings directory stays empty with no error anywhere. Found on 2026-09-08 testing a
-    # real Singtel SIM: the platform logged `callBegin` with `type2: outgoing` and
+    # real partner SIM: the platform logged `callBegin` with `type2: outgoing` and
     # `P-B3-CALL-DIRECTION: outgoing`, and the daemon logged not one line.
     #
     # ONE HANDLER SERVES BOTH because the notifications are the same shape —
