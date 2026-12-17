@@ -29,9 +29,13 @@ on:
         default: full
   # ONE RELEASE PER APP: the tag's prefix says which app it builds (see EDITION below).
 
+permissions: {}
+
 jobs:
   windows-recorder:
     if: inputs.windows_recorder
+    permissions:
+      contents: read
     uses: ./.github/workflows/windows-recorder.yml
   build:
     if: ${{ !inputs.windows_recorder }}
