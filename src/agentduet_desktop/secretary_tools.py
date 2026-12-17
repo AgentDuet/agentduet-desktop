@@ -597,17 +597,17 @@ def resolve_asker(who: str) -> tuple[str, str]:
     """The session key for `who`, and a refusal when the name is ambiguous.
 
     THE TOOL THAT SHOWS AND THE TOOL THAT SENDS DISAGREED. `read_messages` names people by
-    their display hint — "Stanley Leong" — because on DDUET the identity is an account uid and
+    their display hint — "Alex Morgan" — because on DDUET the identity is an account uid and
     a summary full of uuids is unreadable. `reply_to` then looked that string up in the session
     store, whose keys ARE the uids. So the assistant did the only thing it could, passed the
     name it had been shown, and the lookup missed.
 
-    The failure was silent in the worst way: with no session found, reply_to reported "Stanley
-    Leong has never written in, so there is no conversation to reply into" — about someone who
+    The failure was silent in the worst way: with no session found, reply_to reported "Alex
+    Morgan has never written in, so there is no conversation to reply into" — about someone who
     had written in four minutes earlier. A wrong reason sends the owner looking at the platform.
 
     AN AMBIGUOUS NAME IS REFUSED, never guessed. Sending to the wrong person is the one mistake
-    this must not make easy, and two people called Stanley is not hypothetical in a contact
+    this must not make easy, and two people sharing a first name is common in a contact
     list. An UNKNOWN name passes through untouched, because writing to someone who has never
     been seen is a thing reply_to deliberately supports.
     """
@@ -758,7 +758,7 @@ def reply_to(asker: str, text: str, about: str = "", close: bool | None = None) 
         f.write(json.dumps({"asker": asker, "text": sent,
                             "queued_at": datetime.now().isoformat(timespec="seconds")}) + "\n")
     # THE NAME, NOT THE UID. `web.py` learned this on the first real send: "Sent to
-    # d7553b51-6567-11f1-a64a-a9511a89ac64" is accurate, unreadable, and no use at all for the
+    # 00000000-0000-4000-8000-000000000002" is accurate, unreadable, and no use at all for the
     # one thing a confirmation is for — checking it went to the right person.
     return f"Closed: {what}.{tail} Sending to {_readable(asker)} now."
 # Deliberately narrow: "open"/"close" only. "last order 20:30" and "we are open on Sunday" are

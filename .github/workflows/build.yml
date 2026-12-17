@@ -77,6 +77,13 @@ jobs:
           - os: macos-26
             name: macos-arm64
     runs-on: ${{ matrix.os }}
+    # THE SIGNING SECRETS LIVE IN THE `release` ENVIRONMENT, WHICH ONLY `main` MAY USE (2026-12-05).
+    # As repository secrets, any workflow on any branch could read the Developer ID certificate:
+    # anyone with write access could push a branch whose workflow printed it. A build from
+    # another branch takes `unsigned` (no secrets, no branch rule) and makes an unsigned DMG, as
+    # a fork's build does. Editing this line on a branch doesn't help: GitHub refuses `release`
+    # to any ref but `main`.
+    environment: ${{ github.ref == 'refs/heads/main' && 'release' || 'unsigned' }}
     # BASH ON ALL THREE, or nothing here runs on Windows: GitHub defaults `run:` to PowerShell
     # there, and every step in this file is a bash script. Git Bash is preinstalled on the
     # Windows image, so this is a one-line fix rather than a rewrite of the job.
@@ -105,9 +112,11 @@ jobs:
       APP_NAME: ${{ inputs.edition == 'recorder' && 'AgentDuet Recorder' || inputs.edition == 'ai' && 'AgentDuet AI' || inputs.edition == 'team' && 'AgentDuet Team' || 'AgentDuet Desktop' }}
       ARTIFACT: ${{ inputs.edition == 'recorder' && 'agentduet-recorder' || inputs.edition == 'ai' && 'agentduet-ai' || inputs.edition == 'team' && 'agentduet-team' || 'agentduet-desktop' }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false  # nothing after checkout uses git; keeps the token off disk
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"      # the floor the SDK requires
 
@@ -227,7 +236,7 @@ jobs:
             echo "::error::the recorder reports an AI component"; exit 1
           fi
           "$BIN" run --headless --no-channel > run.log 2>&1 &
-          for i in $(seq 1 30); do
+          for _ in $(seq 1 30); do   # wait up to 30s; the counter itself is unused
             grep -q "Owner site: http" run.log 2>/dev/null && break
             sleep 1
           done
@@ -305,7 +314,7 @@ jobs:
           # on a too-old SDK, and no assertion here touched it. A binary that cannot boot the
           # daemon is not a build worth signing, let alone shipping, and only running it knows.
           "$BIN" run --headless --no-channel > run.log 2>&1 &
-          for i in $(seq 1 30); do
+          for _ in $(seq 1 30); do   # wait up to 30s; the counter itself is unused
             grep -q "Owner site: http" run.log 2>/dev/null && break
             sleep 1
           done
@@ -427,7 +436,9 @@ jobs:
       - name: Include the licences (macOS)
         if: runner.os == 'macOS'
         run: |
-          pip install pip-licenses
+          # pip-licenses 6.0.2 crashes with KeyError: 'license_text' on --with-license-file
+          # --with-notice-file --format=plain-vertical; pin <6 until upstream fixes it.
+          pip install "pip-licenses<6"
           R="dist-bin/$APP_NAME.app/Contents/Resources"
           cp LICENSE "$R/LICENSE"
           if [ "$EDITION" = "recorder" ]; then cp packaging/NOTICE.recorder "$R/NOTICE"; else cp NOTICE "$R/NOTICE"; fi
@@ -435,6 +446,10 @@ jobs:
             --ignore-packages pip-licenses prettytable wcwidth pip setuptools wheel \
             --output-file "$R/THIRD-PARTY-NOTICES.txt"
           test -s "$R/THIRD-PARTY-NOTICES.txt"
+          # PyInstaller ships the Python runtime too, and the PSF licence asks that its text go
+          # with every copy; pip-licenses lists installed packages only, not Python itself.
+          cp "$(python -c 'import sysconfig; print(sysconfig.get_path("stdlib"))')/LICENSE.txt" "$R/PYTHON-LICENSE.txt"
+          test -s "$R/PYTHON-LICENSE.txt"
           grep -c "^License" "$R/THIRD-PARTY-NOTICES.txt" || true
 
       # NOTHING IN THE BUNDLE MAY NEED A NEWER macOS THAN THE APP SAYS IT RUNS ON — the check
@@ -570,7 +585,7 @@ jobs:
       # paths in one step because neither cost anything extra. Since macOS went --onedir,
       # `dist-bin/agentduet-desktop` there is a 241 MB DIRECTORY rather than a file, so a shared
       # path would upload the whole unpacked tree alongside the DMG that already contains it.
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: runner.os == 'macOS'
         with:
           name: ${{ env.ARTIFACT }}-${{ matrix.name }}
@@ -580,7 +595,7 @@ jobs:
       # A GLOB, because Windows emits `agentduet-desktop.exe` and Linux `agentduet-desktop`.
       # Both are onefile (the spec only branches to onedir on darwin), so this stays one file
       # per platform rather than the 241 MB tree the macOS branch above exists to avoid.
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: runner.os != 'macOS'
         with:
           name: agentduet-desktop-${{ matrix.name }}

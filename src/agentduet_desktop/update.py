@@ -150,7 +150,7 @@ def state() -> dict:
     so the row an install writes while running a13 ("Version 0.1.0a14 is available") is still
     sitting there after the owner installs a14. Nothing re-read it against the running version,
     so the app went on advertising the version it had just become, until the next check up to
-    six hours later. Reported by Cen on 2026-09-10, on a14.
+    six hours later. Reported by a tester on 2026-09-10, on a14.
     """
     try:
         row = json.loads(CACHE.read_text())

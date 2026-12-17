@@ -10,8 +10,13 @@ name: tests
 
 on:
   push:
-    branches: ["**"]
+    # NOT THE MERGE QUEUE'S BRANCHES (2026-12-04): merge_group already tests them, and a push run
+    # there shares the concurrency group below with the merge_group run and cancelled it, so the
+    # queue saw `tests` as failed and dropped the pull request (#41, 49 seconds in).
+    branches: ["**", "!gh-readonly-queue/**"]
   pull_request:
+  # The merge queue's test commits: `tests` is a required check, so the queue waits for it.
+  merge_group:
 
 # A second push supersedes the first: nobody needs the result for a commit already replaced.
 concurrency:
@@ -27,9 +32,11 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10          # these take about a minute; ten is "something has hung"
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false  # nothing after checkout uses git; keeps the token off disk
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"      # the floor the SDK requires
           cache: pip
@@ -50,7 +57,7 @@ jobs:
           # suite died on an ImportError mid-run from aacbdde on.
           pip install numpy
 
-      # Six suites, each run even if an earlier one fails. A single `&&` chain would report the
+      # Each suite runs even if an earlier one fails. A single `&&` chain would report the
       # first failure and hide the rest, which turns one red run into several round trips.
       - name: Rules (model-free)
         run: python tests/test_rules.py
@@ -58,6 +65,10 @@ jobs:
       - name: Isolation (the asker cannot reach an owner tool)
         if: ${{ !cancelled() }}
         run: python tests/test_isolation.py
+
+      - name: Connector changes and disconnect
+        if: ${{ !cancelled() }}
+        run: python tests/test_connector.py
 
       - name: Sandbox (what a customer tool cannot reach)
         if: ${{ !cancelled() }}

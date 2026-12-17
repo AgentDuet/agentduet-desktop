@@ -14,7 +14,9 @@ on:
   push:
     # BRANCHES ONLY: a release's tags point at a commit this already checked, and three tags
     # meant three more macOS runs for nothing (2026-10-20).
-    branches: ["**"]
+    # Not the merge queue's branches either: the pull request's own branch already built these
+    # changes, and each queue entry would cost another macOS run. This build isn't required.
+    branches: ["**", "!gh-readonly-queue/**"]
     paths:
       - "macos/**"
       - "packaging/make-macos-app.sh"
@@ -31,7 +33,9 @@ jobs:
     runs-on: macos-26         # Apple silicon, and the only image with the macOS 26 SDK
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false  # nothing after checkout uses git; keeps the token off disk
 
       - name: Toolchain
         run: swift --version && xcodebuild -version
@@ -82,7 +86,7 @@ jobs:
           test -x "$APP/Contents/MacOS/$EXE"
           echo "ok: $EXE"
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: macos-shell-unsigned
           path: macos/.build/release/AgentDuetShell

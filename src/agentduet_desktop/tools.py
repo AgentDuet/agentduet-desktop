@@ -388,7 +388,7 @@ def add_knowledge(fact: str, file: str = "", section: str = "") -> str:
 def who_is(asker: str) -> str:
     """The owner's own notes about a person, and their running summary."""
     # A NAME AS WELL AS A NUMBER, and THE BRIEF BESIDE THE NOTES (2026-09-30): asked for "the
-    # summary for Kok Choong", the assistant chose this tool, looked up the words "Kok Choong"
+    # summary for Wei Ming", the assistant chose this tool, looked up the words "Wei Ming"
     # as an identity, and answered "no profile" over a brief that existed. On the recorder the
     # brief is most of what is known about someone.
     from . import brief, names
@@ -571,7 +571,7 @@ def save_provider_key(provider: str, key: str) -> tuple[bool, str, list[str]]:
 
 def _who_number(who: str) -> str:
     """The phone number in `who`, or `who` as given. The tools print people as "Pauline
-    (+6555500103)", and a model passes that label straight back — read_call then matched nothing
+    (+12025550104)", and a model passes that label straight back — read_call then matched nothing
     and answered "no transcript" for a call whose transcript was ready (2026-10-09)."""
     import re as _re
     m = _re.search(r"\+?\d[\d ]{6,}\d", who or "")
@@ -579,7 +579,7 @@ def _who_number(who: str) -> str:
 
 
 def _caller_label(number: str) -> str:
-    """ "Cen Lee (+6555500101)" where the number has a name, else the number. Both, so the
+    """ "Mira Shah (+12025550101)" where the number has a name, else the number. Both, so the
     model can search by either and the owner can check which number it meant."""
     from . import names as _names
     name = _names.name_for(number)
@@ -590,7 +590,7 @@ def list_calls(days: str = "7", who: str = "") -> str:
     """Calls that were carried and recorded — who, when, and whether a transcript exists."""
     from . import calls as _calls, carry, names
     from datetime import datetime, timedelta
-    # ONE PERSON'S CALLS when asked (2026-10-09): "how many calls came from +6555500101?" read off
+    # ONE PERSON'S CALLS when asked (2026-10-09): "how many calls came from +12025550101?" read off
     # a list of sixteen came back as 4, with "×6" in the line above it. Asked for that person
     # alone, the answer is one line holding the count.
     only = names.resolve(_who_number(who)) if who else ""
@@ -647,7 +647,7 @@ def list_calls(days: str = "7", who: str = "") -> str:
             return (f"No calls recorded in the last {days} days. The most recent call was on "
                     f"{last[:10]}, {ago} days ago — call this again with more days to include it.")
         return f"No calls recorded in the last {days} days."
-    # THE COUNTS, WORKED OUT HERE (2026-10-09). Asked "how many calls came from +6555500101?",
+    # THE COUNTS, WORKED OUT HERE (2026-10-09). Asked "how many calls came from +12025550101?",
     # Gemma counted the lines of its own earlier answer and said 4; the list held 6. A model this
     # size counts badly however it is told, so it is handed the counts to quote.
     ranked = sorted(per.items(), key=lambda kv: (-kv[1], kv[0]))
@@ -822,8 +822,8 @@ def _is_them(who: str, asker: str, seen: dict | None) -> bool:
     """Does `who` — what the model typed — pick out this sender? By identifier OR display name.
 
     THE NAME IS WHAT THE MODEL HAS (#8). Every line it reads is rendered through the display
-    name, so on DDUET, where the identifier is an account uid, "Cen Lee" is the only handle it
-    can search with — and filtering on the uid alone answered "No messages with Cen Lee" four
+    name, so on DDUET, where the identifier is an account uid, "Mira Shah" is the only handle it
+    can search with — and filtering on the uid alone answered "No messages with Mira Shah" four
     lines after listing her message. This is a CONVENIENCE, not an identity decision: it only
     picks which rows the owner's own agent reads. Nothing is granted, disclosed or sent on it;
     `people/` and every permission still key on the uid.
@@ -934,7 +934,7 @@ def note_about(who: str, note: str) -> str:
         return "Nothing to note."
     if not (who or "").strip():
         return "Say who this is about — a note with no one attached is a claim, not an observation."
-    # FILED UNDER THE NUMBER when given the printed label: "Pauline (+6555500103)" would
+    # FILED UNDER THE NUMBER when given the printed label: "Pauline (+12025550104)" would
     # otherwise become a person of its own (_who_number).
     return people.add_note(_who_number(who), "Who", note)
 # ---- skills: how the owner wants the assistant to WORK ------------------------------------

@@ -499,7 +499,7 @@ _SEND_INTENT = re.compile(
     r"(?:\s+(?:to\s+them|to\s+him|to\s+her|now|please))*[.!]?$",
     re.I)
 
-#: "send to Stanley Leong" — the same instruction with the recipient said out loud.
+#: "send to Alex Morgan" — the same instruction with the recipient said out loud.
 #:
 #: Needed because the alternative was a dead end: with two conversations open the owner was
 #: told "I do not know who to send that to", and every way of answering that question was
@@ -646,14 +646,14 @@ def send_if_asked(chat, message: str, viewing: str = "") -> str | None:
     draft = chat.last_draft()
     # WHOEVER THE DRAFT NAMED, first — and `first` is the entire fix. This read
     # `viewing or chat.last_draft_for() or ...`, so the SCREEN outranked the draft: a reply
-    # composed for Cen was delivered to Stanley because Stanley's thread happened to be the last
+    # composed for Mira was delivered to Alex because Alex's thread happened to be the last
     # one clicked (#4). The comment above it already claimed the draft came first. Only the code
     # disagreed — and the test guarding the line matched the substring
     # "chat.last_draft_for() or sole_unanswered()", which the `viewing or` prefix slips straight
     # past, so it passed while asserting the opposite of the behaviour.
     #
     # It also defeated the draft fence rather than merely misrouting: the owner reads a draft
-    # addressed to Cen and approves THAT. The approval is real, the destination was not the one
+    # addressed to Mira and approves THAT. The approval is real, the destination was not the one
     # approved, and the label agreed with the screen rather than the text because it came from
     # the same place.
     #
@@ -799,10 +799,10 @@ class OwnerChat:
         # the identity block and the date, in that order, and this passed the date first — so
         # every build up to a13 rendered
         #
-        #     You are Stanley's personal assistant, running on their own computer.
+        #     You are Alex's personal assistant, running on their own computer.
         #     Wednesday 09 September 2026                     <- orphan, unlabelled
         #     ...
-        #     Today is You work for Stanley Leong, who ...    <- a paragraph where a date goes
+        #     Today is You work for Alex Morgan, who ...    <- a paragraph where a date goes
         #
         # The assistant has therefore NEVER been told the date. The paragraph that says "that
         # line is the only thing that makes recent, this week or yesterday mean anything" was
@@ -1041,7 +1041,7 @@ class OwnerChat:
 
     #: Tools that look back over a period, and the default a model falls back to.
     PERIOD_TOOLS = {"list_calls": "7", "list_appointments": "30"}
-    #: The owner naming a period. A bare number is not one: "+6555500101" is a phone number.
+    #: The owner naming a period. A bare number is not one: "+12025550101" is a phone number.
     _PERIOD = re.compile(r"\b(\d+\s*)?(day|days|week|weeks|fortnight|month|months|year|years|"
                          r"today|yesterday|tonight|tomorrow)\b", re.I)
 

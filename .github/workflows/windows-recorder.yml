@@ -16,21 +16,26 @@ on:
         description: Sign a release candidate with the CI Authenticode certificate
         type: boolean
         default: false
-permissions:
-  contents: read
+permissions: {}
+
 jobs:
   build:
     if: ${{ !inputs.sign || github.ref == 'refs/heads/main' }}
     runs-on: windows-2022
+    environment: ${{ github.ref == 'refs/heads/main' && 'release' || 'unsigned' }}
+    permissions:
+      contents: read
     timeout-minutes: 25
     env:
       PYTHONUTF8: '1'
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
       - name: Provision a playback device on the hosted runner
         timeout-minutes: 4
         run: ./packaging/windows/test-audio-device.ps1
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: '3.12'
           architecture: x64
@@ -116,13 +121,13 @@ jobs:
           if ($LASTEXITCODE) { throw "Native library check failed" }
           $u = Start-Process "$dir/unins000.exe" -ArgumentList '/VERYSILENT /NORESTART' -Wait -PassThru
           if ($u.ExitCode -or !(Test-Path "$env:AGENTDUET_HOME/run/web-token")) { throw 'Uninstall failed or removed instance data' }
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: windows-recorder-screens
           path: ${{ runner.temp }}/Recorder screens/*.png
           if-no-files-found: ignore
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: agentduet-recorder-windows-x86_64-${{ inputs.sign && 'signed' || 'internal' }}
           path: dist-installer/*.exe

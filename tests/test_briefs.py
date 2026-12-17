@@ -44,7 +44,7 @@ RELATIONS = ("colleague", "customer", "client", "supplier", "friend", "partner",
 SCENARIOS = [
     ("lift", "Mei Ling", [
         ("2026-09-28T10:00:00",
-         "them: Hi Stanley, it's me. About Friday — I can drive us to the client in Jurong, I'll "
+         "them: Hi Alex, it's me. About Friday — I can drive us to the client in Jurong, I'll "
          "pick you up at nine.\nyou: Great, thanks.\n"
          "them: And for lunch after, not the Thai place please. I'm allergic to peanuts.\n"
          "you: Noted, we'll find somewhere else."),
@@ -116,7 +116,7 @@ def run_once(show: bool) -> dict[str, bool]:
              mock.patch.object(brief, "_now", lambda c=calls: datetime.fromisoformat(c[-1][0]) + timedelta(hours=1)), \
              mock.patch.object(brief, "_chat_after", lambda w, after: []), \
              mock.patch.object(names, "name_for", lambda w, seen=None, n=name, me=who: n if w == me else ""), \
-             mock.patch.object(owner, "name", lambda: "Stanley"):
+             mock.patch.object(owner, "name", lambda: "Alex"):
             for i in range(len(calls)):
                 done = calls[: i + 1]
                 with mock.patch.object(brief, "_calls_after",

@@ -279,7 +279,7 @@ def reclassify(question: str, stored: str = "") -> str:
 #:
 #: Why this exists: the contract is "reply with exactly MISSING / OUTSIDE / ESCALATE", and
 #: models do not all honour it. Qwen politely declines in prose ("I can only assist with
-#: Stanley's professional inquiries… please reach out to him directly"). Read literally that
+#: Alex's professional inquiries… please reach out to him directly"). Read literally that
 #: is an ANSWER, so it was recorded as answered and never queued — the agent decided the
 #: question was not worth the owner's attention and closed it off on his behalf.
 #:

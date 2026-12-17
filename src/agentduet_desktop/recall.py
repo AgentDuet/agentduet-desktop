@@ -7,7 +7,7 @@ oldest lines. This keeps it: ~200 words, carried in every prompt, across convers
 
 ONLY FROM THE ASSISTANT CHAT, and ONLY THE OWNER'S WORDS (2026-09-30). The assistant's answers
 went in too, and a small model folded them as facts: "there are no appointments listed" and
-"Cen has 1 in touch" — both wrong — sat in the memory of every later conversation, and the
+"Mira has 1 in touch" — both wrong — sat in the memory of every later conversation, and the
 narrating style of its false "I have called `x`" replies came with them. Everything the memory
 is for (instructions, the owner's facts and decisions, what to follow up) is the owner's.
 Never the call text a lookup returned — that belongs to the person's brief (`brief.py`), which is where a

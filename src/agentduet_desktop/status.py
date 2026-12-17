@@ -70,7 +70,7 @@ def set_voice(on: bool) -> None:
 _E164 = re.compile(r"^\+?[0-9][0-9 ()-]{5,}$")
 
 #: E.164 allows at most 15 digits. THE BOUND IS THE POINT, and its absence is what let a
-#: WhatsApp `phone_number_id` — `1151661421362480`, sixteen digits — be displayed as the line
+#: WhatsApp `phone_number_id` — `1000000000000001`, sixteen digits — be displayed as the line
 #: to ring. The character class above rejects a uuid, which is what it was written for, and a
 #: long numeric identifier walks straight past it. Seven at the floor: shorter than any DID this
 #: product will ever answer on.
@@ -112,6 +112,19 @@ def set_number(number: str) -> None:
                     "it as one. This is what we would need the backend to give us.", number)
 
 
+def clear_number() -> None:
+    """Forget the old line, including across restarts.
+
+    An empty cache is intentional: deleting it would let load_number recover the previous
+    connector's number from historical sessions. Keep those sessions intact.
+    """
+    NUMBER_FILE.parent.mkdir(parents=True, exist_ok=True)
+    temporary = NUMBER_FILE.with_suffix(".tmp")
+    temporary.write_text("")
+    temporary.replace(NUMBER_FILE)
+    _state["number"] = ""
+
+
 def load_number(sessions_file) -> None:
     """Recover the last known number after a restart, before any new inbound arrives.
 
@@ -122,8 +135,9 @@ def load_number(sessions_file) -> None:
     """
     try:
         if NUMBER_FILE.exists():
-            set_number(NUMBER_FILE.read_text().strip())
-            if _state["number"]:
+            number = NUMBER_FILE.read_text().strip()
+            set_number(number)
+            if not number or _state["number"]:
                 return
     except OSError as exc:
         logger.debug("could not read the stored number: %s", exc)
@@ -141,7 +155,7 @@ def load_number(sessions_file) -> None:
             # the BA's `phone_number_id` and DDUET's is the connector uuid.
             #
             # It showed: after the first real WhatsApp message the header offered
-            # `1151661421362480` as the line's number — sixteen digits of Meta identifier
+            # `1000000000000001` as the line's number — sixteen digits of Meta identifier
             # presented as a number to ring. Keep trying the older rows, since one unusable
             # subscriber does not mean a call never happened.
             set_number(entry["subscriber"])

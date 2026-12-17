@@ -21,10 +21,13 @@ out when it goes.
 - Searches all your calls by meaning, not just exact words.
 - Summarises and translates transcripts.
 - Builds a short profile of each person from your calls.
+- Save a person's summary as a text file from the Summary popover (AgentDuet Desktop and AgentDuet AI).
 - Drafts a calendar event or email for you to send.
 
 **Everyday**
 - Sign in, and nothing to configure.
+- Change or disconnect an API-key connection in Settings. Changing connections clears the old
+  line number; the next call learns the new one. Disconnecting keeps your recordings.
 - A menu bar icon that keeps running when the window is closed, and can start at login.
 - Right-click a call to delete its recording and transcript.
 - Tells you when a new version is out.

@@ -80,7 +80,7 @@ logger = logging.getLogger("secretary")
 #: ~80% of the time, and the differences change meaning:
 #:
 #:   medium  "can you WAIT FOR my credit card bill?"     large  "can you WAVE my credit card bill?"
-#:   medium  "my name is Spandy Leong"                   large  "my name is Standee Leong"
+#:   Both models also misheard the owner's name, in different ways.
 #:
 #: Still 4.4x realtime on the 88s file, so cost is download size, not time. The lesson is about
 #: the sample, not the model: a short clip starves both equally and hides the difference.
@@ -678,18 +678,14 @@ def _local(path: pathlib.Path) -> str:
     from . import owner
     lang = os.getenv("SECRETARY_STT_LANGUAGE") or owner.call_language() or None
     # PRIMING WITH THE OWNER'S NAME beats a bigger model, and costs nothing. Measured on an 88s
-    # call: medium heard "my name is Spandy Leong"; primed with "Stanley Leong" it heard it
-    # correctly, which neither medium nor large-v3 managed unprimed. A caller saying the owner's
-    # name is the commonest proper noun on this path and the one most worth getting right.
+    # call: medium misheard the owner's name; priming corrected it, which neither medium nor
+    # large-v3 managed unprimed. A caller saying the owner's name is the commonest proper noun
+    # on this path and the one most worth getting right.
     #
-    # A PUNCTUATED SENTENCE, not a bare name — the prompt sets STYLE as well as vocabulary, and
-    # that is not obvious until it bites. Measured on the same 88s call with large-v3:
-    #
-    #   "Stanley Leong"             -> "hi hi uh can i waive my credit card bill ah okay my
-    #                                   name is uh standee leong last four digit is 5678"
-    #   "Stanley Leong."            -> "Hi, hi, can I waive my credit card bill? Okay, my name
-    #                                   is Standy Leong. Last four digits is 5678."
-    #   "A call for Stanley Leong." -> the same, with the name CORRECT.
+    # A PUNCTUATED SENTENCE, not a bare name — the prompt sets STYLE as well as vocabulary.
+    # On the same 88s call, a bare name produced unpunctuated lowercase text; adding a full stop
+    # restored sentence boundaries but still misheard the name. "A call for <name>." preserved
+    # punctuation AND the correct name. The real participant and transcript are omitted here.
     #
     # An unpunctuated prompt teaches it to write unpunctuated lowercase text, and the whole
     # transcript loses its sentence boundaries. Kept short and factual regardless: Whisper will
@@ -1001,8 +997,8 @@ def qwen_context(other: str = "") -> str:
     out = (f"This is a phone call. The language is most likely {name}, but other languages "
            f"are possible and speakers may mix languages." if name else "")
     # NAMES, which a phone line blurs and the model cannot know (2026-09-30). Measured on three
-    # calls: "三，李三" became "Stanley, Stanley" where the owner said his name, "啊，兄弟啊" became
-    # "Ah, Stanley" where he was greeted by it — and on a call where the other party's name was
+    # calls: misheard phrases became the correct owner name where it was spoken or used as a
+    # greeting — and on a call where the other party's name was
     # given and never spoken, it appeared nowhere. Short hints only: a whole transcript given
     # as context came back AS the transcript.
     me = owner.name()
@@ -1022,7 +1018,7 @@ def _strip_context(said: str, context: str) -> str:
     """`said` without any sentence of our own hint in it.
 
     THE HINT CAME BACK AS SPEECH (2026-10-06). A tester's transcript opened "The owner of this
-    phone is Power Mobile." — nobody said it: on a piece the model could not make out, it read back
+    phone is Example Mobile." — nobody said it: on a piece the model could not make out, it read back
     the context it was given. Re-run on that recording, the full hint came back WHOLE, twice. So
     each sentence of the hint is removed wherever it appears, case and punctuation aside; a piece
     that was nothing but the hint is then empty, and dropped like silence.

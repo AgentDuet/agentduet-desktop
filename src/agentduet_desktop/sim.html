@@ -263,7 +263,7 @@ Switch the channel with the same identity to see verification change the answer.
       (closable ? `<span class="x" data-close="${esc(id)}" title="close">&times;</span>` : '') +
       `</button>`;
     const badge = pendingCount ? ` <span class="n">${pendingCount}</span>` : '';
-    $('tabs').innerHTML = tab('pending', 'Waiting with Stanley', false).replace('</button>', badge + '</button>')
+    $('tabs').innerHTML = tab('pending', 'Waiting with the owner', false).replace('</button>', badge + '</button>')
       + canvases.map(c => tab(c.url, c.label, !c.standing)).join('');
     $('tabs').querySelectorAll('.tab').forEach(b => b.onclick = ev => {
       const close = ev.target.dataset.close;
