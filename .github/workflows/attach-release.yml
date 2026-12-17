@@ -65,7 +65,7 @@ jobs:
           shopt -s nullglob
           FILES=()
           want() { [[ ",$PLATFORMS," == *",$1,"* ]]; }
-          if want macos; then for f in artifacts/*/*.dmg; do FILES+=("$f"); done; fi
+          if want macos; then for f in artifacts/*.dmg artifacts/*/*.dmg; do FILES+=("$f"); done; fi
           # PyInstaller writes into dist-bin/, and the artifact preserves that — so the binary
           # is one level deeper than the artifact name suggests. Globbed rather than spelled
           # out, since the first attempt guessed the path and silently attached nothing.
