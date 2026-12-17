@@ -428,7 +428,9 @@ jobs:
       - name: Include the licences (macOS)
         if: runner.os == 'macOS'
         run: |
-          pip install pip-licenses
+          # pip-licenses 6.0.2 crashes with KeyError: 'license_text' on --with-license-file
+          # --with-notice-file --format=plain-vertical; pin <6 until upstream fixes it.
+          pip install "pip-licenses<6"
           R="dist-bin/$APP_NAME.app/Contents/Resources"
           cp LICENSE "$R/LICENSE"
           if [ "$EDITION" = "recorder" ]; then cp packaging/NOTICE.recorder "$R/NOTICE"; else cp NOTICE "$R/NOTICE"; fi
