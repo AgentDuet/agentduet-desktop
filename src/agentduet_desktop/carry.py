@@ -1001,8 +1001,12 @@ def _save_fallback_failures(counts: dict[str, int]) -> None:
     if len(counts) > 500:
         counts = dict(list(counts.items())[-500:])
     tmp = path.with_name(f"{path.name}.{os.getpid()}.{time.time_ns()}.tmp")
-    tmp.write_text(json.dumps(counts, indent=2) + "\n", encoding="utf-8")
-    os.replace(tmp, path)
+    try:
+        tmp.write_text(json.dumps(counts, indent=2) + "\n", encoding="utf-8")
+        os.replace(tmp, path)
+    except Exception:
+        tmp.unlink(missing_ok=True)
+        raise
 
 
 def _quarantine_fallback_recording(rec, data: bytes) -> pathlib.Path:
@@ -1020,8 +1024,12 @@ def _quarantine_fallback_recording(rec, data: bytes) -> pathlib.Path:
     dest_dir.mkdir(parents=True, exist_ok=True)
     dest = dest_dir / f"{safe_id}{suffix}"
     part = dest.with_name(f"{dest.name}.{os.getpid()}.{time.time_ns()}.part")
-    part.write_bytes(data)
-    os.replace(part, dest)
+    try:
+        part.write_bytes(data)
+        os.replace(part, dest)
+    except Exception:
+        part.unlink(missing_ok=True)
+        raise
     return dest
 
 
