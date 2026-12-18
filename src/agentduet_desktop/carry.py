@@ -1016,7 +1016,7 @@ def _quarantine_fallback_recording(rec, data: bytes) -> pathlib.Path:
     dest_dir = _failed_recordings_dir()
     dest_dir.mkdir(parents=True, exist_ok=True)
     dest = dest_dir / f"{safe_id}{suffix}"
-    part = dest.with_name(dest.name + ".part")
+    part = dest.with_name(f"{dest.name}.{os.getpid()}.{time.time_ns()}.part")
     part.write_bytes(data)
     os.replace(part, dest)
     return dest
@@ -1036,14 +1036,17 @@ def register_fallback_recordings(sm, *, current=None) -> bool:
     async def _on_recording(rec) -> None:
         if current is not None and not current():
             return
-        rec_id = str(getattr(rec, "recording_id", "") or "")
+        rec_id = str(getattr(rec, "recording_id", "") or "").strip()
+        if not rec_id:
+            logger.warning("fallback recording event missing recording_id — ignoring")
+            return
         # Network/download errors are NOT counted against decode retries.
         data = await sm.download_recording(rec_id)
         try:
             await asyncio.to_thread(save_fallback_recording, rec, data)
         except (OSError, ValueError) as exc:
             counts = _load_fallback_failures()
-            attempts = counts.get(rec_id, 0) + 1
+            attempts = counts.pop(rec_id, 0) + 1
             if attempts < FALLBACK_MAX_DECODE_ATTEMPTS:
                 counts[rec_id] = attempts
                 _save_fallback_failures(counts)
