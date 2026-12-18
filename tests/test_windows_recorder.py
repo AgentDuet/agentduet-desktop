@@ -11,7 +11,7 @@ from aiohttp.test_utils import TestClient, TestServer
 
 class RecorderWindow(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
-        tmp = self.enterContext(tempfile.TemporaryDirectory())
+        tmp = self.enterContext(tempfile.TemporaryDirectory(ignore_cleanup_errors=True))
         self.enterContext(patch.dict(os.environ, AGENTDUET_HOME=tmp, AGENTDUET_EDITION="recorder"))
         from agentduet_desktop import edition, web
         self.enterContext(patch.object(edition, "windows_recorder", return_value=True))
