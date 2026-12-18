@@ -419,6 +419,13 @@ def record_calls() -> bool:
     return first not in ("no", "off", "false")
 
 
+def fallback_recording() -> bool:
+    """Whether calls connected by server fallback while this app is offline are recorded on the
+    server until downloaded and acknowledged. Default ON; `no`, `off` and `false` disable it."""
+    first = _first_line(_strip_guidance(_sections().get("Fallback recording", ""))).strip().lower()
+    return first not in ("no", "off", "false")
+
+
 def sync_icloud() -> bool:
     """Whether the recordings folder may sync to iCloud. Default OFF, and only an explicit yes
     turns it on: a typo must not start copying every call to Apple. See `macperms.sync_choice`."""

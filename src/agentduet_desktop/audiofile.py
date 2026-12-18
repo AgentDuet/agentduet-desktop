@@ -26,6 +26,7 @@ import os
 import pathlib
 import re
 import shutil
+import struct
 import subprocess
 import tempfile
 import wave
@@ -147,21 +148,156 @@ def _write_wav(path: pathlib.Path, channels: int, rate: int, width: int, frames:
         w.writeframes(frames)
 
 
+def _caf_varint(n: int) -> bytes:
+    """Encode a non-negative integer as a CoreAudio CAF big-endian 7-bit varint."""
+    out = [n & 0x7F]
+    n >>= 7
+    while n:
+        out.append((n & 0x7F) | 0x80)
+        n >>= 7
+    out.reverse()
+    return bytes(out)
+
+
+def _opus_packet_frames(pkt: bytes) -> int:
+    """Return the number of 48 kHz PCM frames encoded in one Opus packet (RFC 6716 §3.1)."""
+    if not pkt:
+        return 0
+    toc = pkt[0]
+    cfg = (toc >> 3) & 0x1F
+    if cfg < 12:
+        frame = (480, 960, 1920, 2880)[cfg & 3]
+    elif cfg < 16:
+        frame = (480, 960)[cfg & 1]
+    else:
+        frame = (120, 240, 480, 960)[cfg & 3]
+    code = toc & 0x03
+    if code == 0:
+        count = 1
+    elif code in (1, 2):
+        count = 2
+    else:
+        if len(pkt) < 2:
+            return 0
+        count = pkt[1] & 0x3F
+    return frame * count
+
+
+def _ogg_opus_to_caf(data: bytes) -> bytes:
+    """Remux an Ogg Opus stream (RFC 7845) into a CoreAudio `.caf` container (Opus).
+
+    WHY: Apple's `afconvert` only added native Ogg (`Oggf`) container support in macOS 15.4+,
+    while this app supports down to macOS 14.0 (Sonoma). CoreAudio has natively decoded Opus
+    inside `.caf` (`caff`/`opus`) since macOS 10.13, so remuxing the raw Opus packets lets
+    `afconvert` decode fallback recordings on every supported macOS release with zero extra
+    dependencies.
+    """
+    packets: list[bytes] = []
+    cur = bytearray()
+    pos = 0
+    granule = 0
+    serial: int | None = None
+    n = len(data)
+    while pos + 27 <= n and data[pos:pos + 4] == b"OggS":
+        header_type = data[pos + 5]
+        gran = struct.unpack_from("<q", data, pos + 6)[0]
+        page_serial = struct.unpack_from("<I", data, pos + 14)[0]
+        nsegs = data[pos + 26]
+        segs_end = pos + 27 + nsegs
+        if segs_end > n:
+            raise OSError("truncated Ogg page header")
+        lacing = data[pos + 27:segs_end]
+        body_end = segs_end + sum(lacing)
+        if body_end > n:
+            raise OSError("truncated Ogg page body")
+        if serial is None:
+            serial = page_serial
+        if page_serial == serial:
+            if gran > 0:
+                granule = gran
+            body_pos = segs_end
+            for seg_len in lacing:
+                cur.extend(data[body_pos:body_pos + seg_len])
+                body_pos += seg_len
+                if seg_len < 255:
+                    packets.append(bytes(cur))
+                    cur.clear()
+            if header_type & 0x04:
+                break
+        pos = body_end
+
+    if len(packets) < 3 or not packets[0].startswith(b"OpusHead") or len(packets[0]) < 19:
+        raise OSError("not an Ogg Opus stream")
+    if (packets[0][8] & 0xF0) != 0 or not packets[1].startswith(b"OpusTags"):
+        raise OSError("unsupported Ogg Opus header")
+    channels = packets[0][9]
+    pre_skip = struct.unpack_from("<H", packets[0], 10)[0]
+    mapping = packets[0][18]
+    audio_pkts = [p for p in packets[2:] if p]
+    if not audio_pkts or channels not in (1, 2) or mapping != 0:
+        raise OSError("unsupported Ogg Opus channel layout")
+
+    frame_counts = [_opus_packet_frames(p) for p in audio_pkts]
+    if any(fc <= 0 for fc in frame_counts):
+        raise OSError("invalid Opus packet TOC")
+    total_frames = sum(frame_counts)
+    constant_fpp = frame_counts[0] if len(set(frame_counts)) == 1 else 0
+    if granule > pre_skip:
+        valid_frames = max(0, min(total_frames - pre_skip, granule - pre_skip))
+    else:
+        valid_frames = max(0, total_frames - pre_skip)
+    rem_frames = max(0, total_frames - pre_skip - valid_frames)
+
+    def _chunk(ctype: bytes, body: bytes) -> bytes:
+        return ctype + struct.pack(">q", len(body)) + body
+
+    desc = struct.pack(">d4sIIIII", 48000.0, b"opus", 0, 0, constant_fpp, channels, 0)
+    pakt_entries = bytearray()
+    for pkt, fc in zip(audio_pkts, frame_counts):
+        pakt_entries.extend(_caf_varint(len(pkt)))
+        if constant_fpp == 0:
+            pakt_entries.extend(_caf_varint(fc))
+    pakt = struct.pack(">qqII", len(audio_pkts), valid_frames, pre_skip, rem_frames) + bytes(pakt_entries)
+    audio_data = struct.pack(">I", 0) + b"".join(audio_pkts)
+    return b"caff\x00\x01\x00\x00" + _chunk(b"desc", desc) + _chunk(b"pakt", pakt) + _chunk(b"data", audio_data)
+
+
 def read(path: pathlib.Path) -> tuple[int, int, int, bytes]:
     """(channels, rate, sample width, PCM frames) of a kept recording. Raises OSError."""
-    if path.suffix.lower() in (".m4a", ".mp3"):           # macOS reads both; it writes AAC only
+    suffix = path.suffix.lower()
+    if suffix in (".m4a", ".mp3", ".ogg", ".opus"):
         tool = _afconvert()
         if not tool:
             raise OSError(f"{path.name}: no decoder on this machine")
         with tempfile.TemporaryDirectory() as tmp:
+            src = path
+            if suffix in (".ogg", ".opus"):
+                try:
+                    caf = pathlib.Path(tmp) / "call.caf"
+                    caf.write_bytes(_ogg_opus_to_caf(path.read_bytes()))
+                    src = caf
+                except OSError:
+                    # Non-Opus Ogg (e.g. Vorbis): let afconvert try directly on macOS 15.4+.
+                    src = path
             pcm = pathlib.Path(tmp) / "call.wav"
             try:
-                subprocess.run([tool, "-f", "WAVE", "-d", "LEI16", str(path), str(pcm)],
+                subprocess.run([tool, "-f", "WAVE", "-d", "LEI16", str(src), str(pcm)],
                                check=True, capture_output=True, timeout=TIMEOUT_SECONDS)
             except subprocess.SubprocessError as exc:
                 raise OSError(f"{path.name}: could not decode ({exc})") from exc
             return _read_wav(pcm)
     return _read_wav(path)
+
+
+def read_bytes(data: bytes, suffix: str = ".ogg") -> tuple[int, int, int, bytes]:
+    """Decode raw audio bytes (e.g. Ogg Opus fallback recording) into PCM frames. Raises OSError."""
+    if not data:
+        raise OSError("empty audio payload")
+    ext = suffix if suffix.startswith(".") else f".{suffix}"
+    with tempfile.TemporaryDirectory() as tmp:
+        src = pathlib.Path(tmp) / f"call{ext}"
+        src.write_bytes(data)
+        return read(src)
 
 
 def _read_wav(path: pathlib.Path) -> tuple[int, int, int, bytes]:

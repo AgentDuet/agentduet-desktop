@@ -11,10 +11,10 @@ happen. It calls `token_provider()` before each attempt and sends the result as 
 credential. It knows nothing about OAuth — string in, header out — and **the refresh token never
 enters it**. So our side is a token store and a refresh clock, not a protocol implementation.
 
-THE ENDPOINT IS NEVER HARDCODED. It is read from `$AGENTDUET_OAUTH_URL` at use time, like every
-other credential in this package. That is not only the read-at-use-time rule: the integration
-environment is an internal hostname, this repository is public, and a default would put it in the
-source.
+THE ENDPOINT DEFAULTS TO PUBLIC PRODUCTION (`DEFAULT_ENDPOINT`, `https://auth.agentduet.com`),
+read alongside `$AGENTDUET_OAUTH_URL` at use time so packaged builds can sign in out of the box
+while still letting `$AGENTDUET_OAUTH_URL` override it (or `""` disable sign-in in tests). Never
+put a private development or staging hostname in the source.
 
 CONTRACT NOTES worth not re-deriving (wss-edge#52, as shipped 2026-08-25):
 
@@ -86,9 +86,17 @@ class SignedOut(RuntimeError):
     """
 
 
+#: The public production OAuth server. Used whenever AGENTDUET_OAUTH_URL is unset so packaged
+#: builds can sign in out of the box; set AGENTDUET_OAUTH_URL to override, or to "" to disable
+#: sign-in (e.g. in tests).
+DEFAULT_ENDPOINT = "https://auth.agentduet.com"
+
+
 def endpoint() -> str:
-    """The authorization server, or "" when none is configured."""
-    return (os.getenv("AGENTDUET_OAUTH_URL") or "").rstrip("/")
+    """The authorization server, or "" when explicitly disabled."""
+    raw = os.environ.get("AGENTDUET_OAUTH_URL")
+    url = DEFAULT_ENDPOINT if raw is None else raw
+    return url.strip().rstrip("/")
 
 
 def available() -> bool:

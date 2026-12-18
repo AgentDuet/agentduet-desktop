@@ -71,6 +71,13 @@ carry
      and they are. This software does not announce it for you. -->
 yes
 
+## Fallback recording
+<!-- yes (default) — while this computer is off or disconnected, calls still ring your phone as
+     normal and are temporarily recorded on AgentDuet's server (up to 30 days) until this app
+     downloads and deletes them. Callers do not hear a recording announcement.
+     no             — calls still ring through while offline, with no server recording. -->
+yes
+
 ## Transcription
 <!-- Which speech engine and model run on this machine.
 

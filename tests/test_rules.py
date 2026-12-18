@@ -3557,8 +3557,8 @@ def test_a_suggestion_is_judged_once_and_never_guessed() -> None:
     # wakes this.
     carry_src = (src / "carry.py").read_text()
     tr_src = (src / "transcribe.py").read_text()
-    ok("a call ending wakes the transcriber, on both call paths",
-       carry_src.count("transcribe.wake()") == 2)
+    ok("a call ending wakes the transcriber, on all call paths (carry, in-app, offline fallback)",
+       carry_src.count("transcribe.wake()") == 3)
     ok("a merged transcript wakes the suggestion pass",
        "if merged:" in tr_src and "suggest.wake()" in tr_src)
     ok("the transcriber waits for a wake or its poll", "await _nap(POLL_SECONDS)" in tr_src)
@@ -4549,10 +4549,11 @@ def test_one_call_one_file() -> None:
 
         # THE CALL'S DETAILS HEAD THE FILE (2026-10-03): written by the recorder at merge, kept by
         # whoever writes the transcript, and never read as part of what was said.
+        kept = carry.merged_audio(stem).stem
         head, words = carry.split_txt(body)
         ok("the .txt opens with the call's details",
            head.startswith("Call: +6591112222") and "Direction: incoming" in head
-           and "Started: 2026-09-09 12:00:00" in head and f"Recording: {stem}.wav" in head
+           and "Started: 2026-09-09 12:00:00" in head and f"Recording: {kept}.wav" in head
            and "Length: 0:02" in head, head)
         ok("and the transcript is everything after them",
            words.startswith("them: is that the delivery") and "Call:" not in words, words)
@@ -4569,7 +4570,7 @@ def test_one_call_one_file() -> None:
            carry.split_txt("them: hello\nyou: hi"), ("", "them: hello\nyou: hi"))
 
         eq("the owner keeps exactly two files — nothing half-written left beside them",
-           sorted(x.name for x in R.iterdir()), [f"{stem}.txt", f"{stem}.wav"])
+           sorted(x.name for x in R.iterdir()), [f"{kept}.txt", f"{kept}.wav"])
         # THE LEGS GO ONCE THE MERGE HOLDS THEM (threat model F01, 2026-10-07): kept, they were a
         # second full copy of the call that survived the owner deleting the recording.
         eq("the legs are deleted once merged, sidecars and transcripts too",
@@ -8151,6 +8152,246 @@ def test_vocabulary() -> None:
     ok("Settings lists them, each removable", 'Section("Words to listen for")' in sv and "model.forgetWord(w)" in sv)
 
 
+def test_oauth_default_fallback_recording_and_readable_names() -> None:
+    """OAuth defaults to public prod; fallback recording is default-on, toggleable, ack-after-write;
+    kept `.m4a` and `.txt` filenames are consistent and human-readable across editions."""
+    print("\n  -- oauth default, offline fallback recording, and human-readable filenames --")
+    import array as _array
+    import asyncio as _aio
+    import io as _io
+    import os as _os
+    import tempfile as _tf
+    import types as _types
+    import unittest.mock as _m
+    import wave as _wave
+
+    from agentduet import CallFallback
+    from agentduet_desktop import calls, carry, connector, erase, oauth, owner, secretary_agent, settings
+
+    # 1. OAuth default endpoint, env override, and explicit empty disable.
+    with _m.patch.dict(_os.environ, {}, clear=False):
+        _os.environ.pop("AGENTDUET_OAUTH_URL", None)
+        eq("unset AGENTDUET_OAUTH_URL defaults to public prod",
+           oauth.endpoint(), "https://auth.agentduet.com")
+        ok("sign-in is available by default", oauth.available())
+        ok("connector.environment recognizes auth.agentduet.com as production",
+           connector.environment().startswith("production"), connector.environment())
+        _os.environ["AGENTDUET_OAUTH_URL"] = "https://auth.example.test/"
+        eq("AGENTDUET_OAUTH_URL overrides the default",
+           oauth.endpoint(), "https://auth.example.test")
+        _os.environ["AGENTDUET_OAUTH_URL"] = ""
+        eq("explicit empty AGENTDUET_OAUTH_URL disables sign-in", oauth.endpoint(), "")
+        ok("and oauth.available() is false when explicitly disabled", not oauth.available())
+
+    # 2. Fallback recording setting (default ON, toggleable OFF/ON) and explicit triggers.
+    tmp_settings = pathlib.Path(_tf.mkdtemp(prefix="fb-settings-")) / "settings.md"
+    with _m.patch.object(owner, "PROFILE", tmp_settings), \
+         _m.patch.object(settings.paths, "SETTINGS", tmp_settings):
+        ok("fallback_recording defaults to True when unset", owner.fallback_recording() is True)
+        cfg_on = secretary_agent.build_trigger_conditions(messages_on=False, calls_on=True)
+        eq("call_fallback is explicitly CONNECT_TO_DESTINATION",
+           cfg_on.call_fallback, CallFallback.CONNECT_TO_DESTINATION)
+        eq("fallback_recording is True by default", cfg_on.fallback_recording, True)
+
+        settings.set_setting("fallback_recording", "no")
+        ok("setting fallback_recording=no disables it", owner.fallback_recording() is False)
+        cfg_off = secretary_agent.build_trigger_conditions(messages_on=True, calls_on=True)
+        eq("call_fallback stays CONNECT_TO_DESTINATION when disabled",
+           cfg_off.call_fallback, CallFallback.CONNECT_TO_DESTINATION)
+        eq("fallback_recording becomes False", cfg_off.fallback_recording, False)
+
+        settings.set_setting("fallback_recording", "yes")
+        ok("setting fallback_recording=yes re-enables it", owner.fallback_recording() is True)
+
+    # 3. Live trigger re-application via apply_trigger_conditions().
+    applied = []
+
+    class _FakeSM:
+        def __init__(self, fail_download=False):
+            self.fail_download = fail_download
+            self.handler = None
+            self.auto_ack = None
+            self.acked = []
+
+        async def setup_trigger_conditions(self, cfg):
+            applied.append(cfg)
+
+        def on_call_recording(self, *, auto_ack=True):
+            self.auto_ack = auto_ack
+            def _dec(fn):
+                self.handler = fn
+                return fn
+            return _dec
+
+        async def download_recording(self, recording_id):
+            if self.fail_download:
+                raise RuntimeError("network down")
+            buf = _io.BytesIO()
+            with _wave.open(buf, "wb") as w:
+                w.setnchannels(2)
+                w.setsampwidth(2)
+                w.setframerate(24000)
+                # Left=100 (subscriber), Right=200 (participant) -> must swap so caller=200 is left
+                pcm = _array.array("h", [100, 200] * 2400)
+                w.writeframes(pcm.tobytes())
+            return buf.getvalue()
+
+        async def ack_call_recordings(self, ids):
+            self.acked.extend(ids)
+
+    fake_sm = _FakeSM()
+    with _m.patch.object(secretary_agent, "_LIVE_SESSION", (fake_sm, False, True)):
+        ok("apply_trigger_conditions updates live session",
+           _aio.run(secretary_agent.apply_trigger_conditions()) is True)
+        eq("live session received one TriggerConditions update", len(applied), 1)
+        eq("live update declared CONNECT_TO_DESTINATION",
+           applied[0].call_fallback, CallFallback.CONNECT_TO_DESTINATION)
+
+    # 4. Offline recording download -> channel alignment -> readable `.m4a`+`.txt` -> ack-after-write.
+    tmp_home = pathlib.Path(_tf.mkdtemp(prefix="fb-sync-"))
+    recs_dir = tmp_home / "recordings"
+    legs_dir = tmp_home / "legs"
+    recs_dir.mkdir(parents=True)
+    legs_dir.mkdir(parents=True)
+    rec = _types.SimpleNamespace(
+        recording_id="rec-001",
+        call_id="01fb0000-1111-4222-8333-444444444444",
+        direction="incoming",
+        trigger="offline",
+        subscriber_id="+12025550199",
+        participant=_types.SimpleNamespace(value="+12025550101"),
+        started_at=1766000000000,
+        ended_at=1766000065000,
+        duration_ms=65000,
+        content_type="audio/wav",
+        audio_channels=_types.SimpleNamespace(left="subscriber", right="participant"),
+    )
+    with _m.patch.object(carry, "recordings", lambda: recs_dir), \
+         _m.patch.object(carry, "legs", lambda: legs_dir), \
+         _m.patch.object(calls, "LOG", tmp_home / "calls.jsonl"), \
+         _m.patch.object(calls, "DB", tmp_home / "calls.db"), \
+         _m.patch.object(calls.paths, "RUN", tmp_home):
+        ok("register_fallback_recordings attaches handler",
+           carry.register_fallback_recordings(fake_sm) is True)
+        eq("handler uses auto_ack=False so server copy is kept until saved",
+           fake_sm.auto_ack, False)
+        _aio.run(fake_sm.handler(rec))
+        eq("acknowledged recording after durable save", fake_sm.acked, ["rec-001"])
+
+        saved_audio = carry.find_kept(recs_dir, f"00000000T000000-{rec.call_id}")
+        ok("saved audio file exists with human-readable metadata name",
+           saved_audio is not None and "_12025550101_to_12025550199_" in saved_audio.name
+           and rec.call_id in saved_audio.name, getattr(saved_audio, "name", None))
+        saved_txt = saved_audio.with_suffix(".txt") if saved_audio else None
+        ok("matching .txt file uses the exact same readable stem",
+           saved_txt is not None and saved_txt.is_file())
+        txt_content = saved_txt.read_text(encoding="utf-8") if saved_txt else ""
+        ok("txt header names the saved audio file", f"Recording: {saved_audio.name}" in txt_content)
+        row = calls.get(rec.call_id)
+        ok("call filed in calls.jsonl with offline note",
+           row is not None and row.get("note") == "recorded while offline", row)
+
+        # Verify channel alignment on split legs (caller=200 left, owner=100 right).
+        caller_wav = list(legs_dir.glob(f"*{rec.call_id}-caller.wav"))
+        callee_wav = list(legs_dir.glob(f"*{rec.call_id}-callee.wav"))
+        if caller_wav and callee_wav:
+            with _wave.open(str(caller_wav[0]), "rb") as cw, _wave.open(str(callee_wav[0]), "rb") as ow:
+                c_s = _array.array("h"); c_s.frombytes(cw.readframes(4))
+                o_s = _array.array("h"); o_s.frombytes(ow.readframes(4))
+                eq("subscriber/participant channels were aligned so caller is left", (c_s[0], o_s[0]), (200, 100))
+
+        # Re-offering the same recording deduplicates cleanly without a second calls.jsonl line.
+        before_lines = (tmp_home / "calls.jsonl").read_text().splitlines()
+        _aio.run(fake_sm.handler(rec))
+        after_lines = (tmp_home / "calls.jsonl").read_text().splitlines()
+        eq("re-offered recording does not duplicate calls.jsonl", len(after_lines), len(before_lines))
+
+        # Unsafe call_id (path traversal) is rejected before touching disk.
+        bad_rec = _types.SimpleNamespace(recording_id="rec-bad", call_id="../../etc/passwd")
+        try:
+            carry.save_fallback_recording(bad_rec, b"")
+            ok("unsafe call_id with path traversal is rejected", False)
+        except ValueError:
+            ok("unsafe call_id with path traversal is rejected", True)
+
+        # Deleting the call removes both readable `.m4a` and `.txt`.
+        erase.delete_call(rec.call_id)
+        ok("delete_call removes both readable audio and txt",
+           not saved_audio.exists() and not saved_txt.exists())
+
+        # Failure before save must NOT acknowledge the recording.
+        fail_sm = _FakeSM(fail_download=True)
+        carry.register_fallback_recordings(fail_sm)
+        threw = False
+        try:
+            _aio.run(fail_sm.handler(rec))
+        except RuntimeError:
+            threw = True
+        ok("download failure raises so SDK retries later", threw)
+        eq("and never acknowledges on failure", fail_sm.acked, [])
+
+    # 5. Readable kept_stem works for both with-line and without-line calls in non-team editions.
+    st = "20261218T130500-abc123"
+    eq("kept_stem formats incoming call without line",
+       carry.kept_stem(st, {"caller": "+12025550101", "outgoing": False}, 75),
+       "2026-12-18_1305_in_12025550101_1m15s_abc123")
+    eq("kept_stem formats outgoing call with line",
+       carry.kept_stem(st, {"caller": "+12025550101", "line": "+12025550199", "outgoing": True}, 12),
+       "2026-12-18_1305_12025550199_to_12025550101_0m12s_abc123")
+    eq("call_id_of recovers call id from readable stem",
+       carry.call_id_of("2026-12-18_1305_in_12025550101_1m15s_abc123"), "abc123")
+
+    # 6. Native macOS Settings UI wires the toggle and disclosure note for Edition.calls.
+    root = pathlib.Path(__file__).parent.parent
+    sv = (root / "macos/Sources/AgentDuetShell/SettingsView.swift").read_text()
+    sm_swift = (root / "macos/Sources/AgentDuetShell/SettingsModel.swift").read_text()
+    ok("SettingsView has Record calls when offline toggle", '"Record calls when offline"' in sv)
+    ok("SettingsView shows Default (On)/Off status and 30-day server disclosure",
+       "Default (On)" in sv and "up to 30 days" in sv and "removed from the server" in sv)
+    ok("SettingsModel reads and posts fallback_recording",
+       'cur["fallback_recording"]' in sm_swift and '"fallback_recording"' in sm_swift)
+
+    # 7. Pure-Python Ogg Opus -> CAF remuxing for macOS 14.0+ afconvert compatibility.
+    import struct as _struct
+    from agentduet_desktop import audiofile
+
+    def _ogg_page(pkt: bytes, *, gran: int = 0, seq: int = 0, htype: int = 0) -> bytes:
+        segs = []
+        rem = len(pkt)
+        while rem >= 255:
+            segs.append(255)
+            rem -= 255
+        segs.append(rem)
+        hdr = _struct.pack("<4sBBqIIIB", b"OggS", 0, htype, gran, 1, seq, 0, len(segs))
+        return hdr + bytes(segs) + pkt
+
+    opus_head = _struct.pack("<8sBBHIhB", b"OpusHead", 1, 2, 312, 48000, 0, 0)
+    opus_tags = b"OpusTags" + _struct.pack("<I", 4) + b"test" + _struct.pack("<I", 0)
+    # Valid 20 ms stereo Opus silence packet (CELT FB 20ms stereo, 1 frame = 960 samples).
+    opus_pkt = b"\xfc\xff\xfe"
+    fake_ogg = (
+        _ogg_page(opus_head, gran=0, seq=0, htype=2)
+        + _ogg_page(opus_tags, gran=0, seq=1, htype=0)
+        + _ogg_page(opus_pkt, gran=960, seq=2, htype=0)
+        + _ogg_page(opus_pkt, gran=1920, seq=3, htype=4)
+    )
+    caf_bytes = audiofile._ogg_opus_to_caf(fake_ogg)
+    ok("Ogg Opus remuxes to CAF container header", caf_bytes.startswith(b"caff\x00\x01\x00\x00"))
+    ok("CAF contains desc, pakt, and data chunks with opus format",
+       b"desc" in caf_bytes and b"opus" in caf_bytes and b"pakt" in caf_bytes and b"data" in caf_bytes)
+    bad_ogg = False
+    try:
+        audiofile._ogg_opus_to_caf(b"not an ogg file")
+    except OSError:
+        bad_ogg = True
+    ok("non-Ogg payload is rejected by _ogg_opus_to_caf", bad_ogg)
+    if audiofile._afconvert():
+        ch, rate, width, pcm = audiofile.read_bytes(fake_ogg, suffix=".ogg")
+        eq("macOS afconvert decodes remuxed Ogg Opus to stereo 48kHz 16-bit PCM",
+           (ch, rate, width), (2, 48000, 2))
+        ok("decoded PCM is non-empty", len(pcm) > 0, len(pcm))
+
+
 def main() -> None:
     print("\n  Model-free rules — bounds, conflicts, gates. No API calls, no cost.")
     test_no_undefined_names()
@@ -8266,6 +8507,7 @@ def main() -> None:
     test_the_decider_checks_relationships()
     test_recordings_are_aac_on_a_mac()
     test_the_team_edition_has_its_own_identity()
+    test_oauth_default_fallback_recording_and_readable_names()
     # EVERY TEST MUST BE CALLED. They are invoked by hand above, so a new `test_*`
     # function is dead until someone adds a line — and a dead test is worse than no
     # test, because the count still goes up and the suite still says it passed. I
