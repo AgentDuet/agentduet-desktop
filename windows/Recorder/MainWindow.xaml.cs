@@ -1,7 +1,10 @@
 using System.Text.Json.Nodes;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Controls.Primitives;
 using Windows.Media.Core;
+using Windows.Media.Playback;
 using Windows.Storage;
 
 namespace Recorder;
@@ -34,10 +37,17 @@ public sealed partial class MainWindow : Window
     private int section;
     private Call[] calls = [];
     private bool settings, ready, narrowDetail, binding, closed, loadingLogin, loadingFallback;
-    private MediaPlayerElement? player;
+    private MediaPlayer? mediaPlayer;
+    private readonly DispatcherTimer playbackTimer = new() { Interval = TimeSpan.FromMilliseconds(200) };
     private int playbackVersion;
     private string? playingId;
     private Flyout? playbackFlyout;
+    private Button? playPauseButton;
+    private FontIcon? playPauseIcon;
+    private Slider? seekSlider;
+    private TextBlock? elapsedText;
+    private TextBlock? totalText;
+    private bool updatingSeek;
     private string connectorId = "";
     private ConnectionDialog? connectionDialog;
     private bool checkingUpdates;
@@ -69,11 +79,14 @@ public sealed partial class MainWindow : Window
             catch (Exception e) { Message(e.Message, InfoBarSeverity.Error); }
         };
         timer.Tick += async (_, _) => await Refresh();
+        playbackTimer.Tick += (_, _) => SyncPlaybackUi();
         Closed += (_, _) =>
         {
             closed = true;
             timer.Stop();
             StopPlayback();
+            mediaPlayer?.Dispose();
+            mediaPlayer = null;
             api?.Dispose();
         };
     }
@@ -513,17 +526,11 @@ public sealed partial class MainWindow : Window
         catch (Exception e) { Message(e.Message, InfoBarSeverity.Error); }
     }
 
-    private MediaPlayerElement AudioPlayer()
+    private MediaPlayer EnsureMediaPlayer()
     {
-        if (player != null) return player;
-        var element = new MediaPlayerElement { Height = 48, AreTransportControlsEnabled = true };
-        element.TransportControls.IsCompact = true;
-        element.TransportControls.IsZoomButtonVisible = false;
-        element.TransportControls.IsSeekBarVisible = true;
-        element.TransportControls.IsVolumeButtonVisible = true;
-        element.TransportControls.ShowAndHideAutomatically = false;
-        element.SetMediaPlayer(new Windows.Media.Playback.MediaPlayer());
-        element.MediaPlayer.MediaFailed += (_, failure) =>
+        if (mediaPlayer != null) return mediaPlayer;
+        var mp = new MediaPlayer();
+        mp.MediaFailed += (_, failure) =>
         {
             var code = failure.ExtendedErrorCode?.HResult;
             DispatcherQueue.TryEnqueue(() =>
@@ -533,18 +540,189 @@ public sealed partial class MainWindow : Window
                 Message($"Playback failed ({code:X8}). Check your sound output or open the recording from its folder.", InfoBarSeverity.Error);
             });
         };
-        player = element;
-        return element;
+        mp.MediaEnded += (_, _) => DispatcherQueue.TryEnqueue(() =>
+        {
+            if (closed || mediaPlayer == null) return;
+            mediaPlayer.PlaybackSession.Position = TimeSpan.Zero;
+            SyncPlaybackUi();
+        });
+        mediaPlayer = mp;
+        return mp;
+    }
+
+    private static string FormatClock(TimeSpan ts)
+    {
+        if (ts < TimeSpan.Zero) ts = TimeSpan.Zero;
+        return ts.TotalHours >= 1
+            ? $"{(int)ts.TotalHours}:{ts.Minutes:D2}:{ts.Seconds:D2}"
+            : $"{ts.Minutes}:{ts.Seconds:D2}";
+    }
+
+    private void SyncPlaybackUi()
+    {
+        if (closed || mediaPlayer?.Source == null || seekSlider == null || playPauseButton == null || playPauseIcon == null)
+            return;
+        var session = mediaPlayer.PlaybackSession;
+        bool playing = session.PlaybackState is MediaPlaybackState.Playing
+            or MediaPlaybackState.Opening or MediaPlaybackState.Buffering;
+        playPauseIcon.Glyph = playing ? "\uE769" : "\uE768";
+        var label = playing ? "Pause" : "Play";
+        AutomationProperties.SetName(playPauseButton, label);
+        ToolTipService.SetToolTip(playPauseButton, label);
+
+        var dur = session.NaturalDuration;
+        var pos = session.Position;
+        if (elapsedText != null) elapsedText.Text = FormatClock(pos);
+        if (totalText != null) totalText.Text = dur > TimeSpan.Zero ? FormatClock(dur) : "0:00";
+
+        updatingSeek = true;
+        try
+        {
+            if (dur > TimeSpan.Zero)
+            {
+                seekSlider.Maximum = dur.TotalSeconds;
+                seekSlider.Value = Math.Clamp(pos.TotalSeconds, 0, dur.TotalSeconds);
+                seekSlider.IsEnabled = true;
+            }
+            else
+            {
+                seekSlider.Maximum = 1;
+                seekSlider.Value = 0;
+                seekSlider.IsEnabled = false;
+            }
+        }
+        finally { updatingSeek = false; }
+    }
+
+    private Grid BuildAudioBar(MediaPlayer mp)
+    {
+        var secondary = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["TextFillColorSecondaryBrush"];
+
+        var icon = new FontIcon { Glyph = "\uE769", FontSize = 13 };
+        var toggleBtn = new Button
+        {
+            Content = icon,
+            Width = 32,
+            Height = 32,
+            CornerRadius = new CornerRadius(16),
+            Padding = new Thickness(0),
+            VerticalAlignment = VerticalAlignment.Center
+        };
+        AutomationProperties.SetName(toggleBtn, "Pause");
+        ToolTipService.SetToolTip(toggleBtn, "Pause");
+        toggleBtn.Click += (_, _) =>
+        {
+            if (mp.PlaybackSession.PlaybackState == MediaPlaybackState.Playing) mp.Pause();
+            else mp.Play();
+            SyncPlaybackUi();
+        };
+
+        var elapsed = new TextBlock
+        {
+            Text = "0:00",
+            FontSize = 12,
+            Foreground = secondary,
+            VerticalAlignment = VerticalAlignment.Center,
+            MinWidth = 32
+        };
+
+        var slider = new Slider
+        {
+            Minimum = 0,
+            Maximum = 1,
+            StepFrequency = 0.25,
+            IsThumbToolTipEnabled = false,
+            VerticalAlignment = VerticalAlignment.Center,
+            Margin = new Thickness(4, 0, 4, 0)
+        };
+        AutomationProperties.SetName(slider, "Seek");
+        slider.ValueChanged += (_, args) =>
+        {
+            if (updatingSeek || mp.PlaybackSession.NaturalDuration <= TimeSpan.Zero) return;
+            var target = TimeSpan.FromSeconds(Math.Clamp(args.NewValue, 0, mp.PlaybackSession.NaturalDuration.TotalSeconds));
+            if (Math.Abs((mp.PlaybackSession.Position - target).TotalSeconds) > 0.35)
+                mp.PlaybackSession.Position = target;
+            elapsed.Text = FormatClock(target);
+        };
+
+        var total = new TextBlock
+        {
+            Text = "0:00",
+            FontSize = 12,
+            Foreground = secondary,
+            VerticalAlignment = VerticalAlignment.Center,
+            MinWidth = 32,
+            TextAlignment = TextAlignment.Right
+        };
+
+        var muteIcon = new FontIcon { Glyph = mp.IsMuted ? "\uE74F" : "\uE767", FontSize = 14 };
+        var muteBtn = new Button
+        {
+            Content = muteIcon,
+            Width = 30,
+            Height = 30,
+            Padding = new Thickness(0),
+            VerticalAlignment = VerticalAlignment.Center,
+            Style = (Style)Application.Current.Resources["SubtleButtonStyle"]
+        };
+        AutomationProperties.SetName(muteBtn, mp.IsMuted ? "Unmute" : "Mute");
+        ToolTipService.SetToolTip(muteBtn, mp.IsMuted ? "Unmute" : "Mute");
+        muteBtn.Click += (_, _) =>
+        {
+            mp.IsMuted = !mp.IsMuted;
+            muteIcon.Glyph = mp.IsMuted ? "\uE74F" : "\uE767";
+            var text = mp.IsMuted ? "Unmute" : "Mute";
+            AutomationProperties.SetName(muteBtn, text);
+            ToolTipService.SetToolTip(muteBtn, text);
+        };
+
+        playPauseButton = toggleBtn;
+        playPauseIcon = icon;
+        seekSlider = slider;
+        elapsedText = elapsed;
+        totalText = total;
+
+        var bar = new Grid
+        {
+            Width = Math.Clamp(Root.ActualWidth - 96, 280, 360),
+            ColumnSpacing = 8,
+            VerticalAlignment = VerticalAlignment.Center
+        };
+        bar.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        bar.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        bar.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        bar.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        bar.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+
+        Grid.SetColumn(toggleBtn, 0);
+        Grid.SetColumn(elapsed, 1);
+        Grid.SetColumn(slider, 2);
+        Grid.SetColumn(total, 3);
+        Grid.SetColumn(muteBtn, 4);
+        bar.Children.Add(toggleBtn);
+        bar.Children.Add(elapsed);
+        bar.Children.Add(slider);
+        bar.Children.Add(total);
+        bar.Children.Add(muteBtn);
+        return bar;
     }
 
     private void StopPlayback()
     {
         playbackVersion++;
         playingId = null;
-        if (player != null)
+        playbackTimer.Stop();
+        playPauseButton = null;
+        playPauseIcon = null;
+        seekSlider = null;
+        elapsedText = null;
+        totalText = null;
+        if (mediaPlayer != null)
         {
-            player.MediaPlayer.Pause();
-            player.MediaPlayer.Source = null;
+            mediaPlayer.Pause();
+            var oldSource = mediaPlayer.Source as IDisposable;
+            mediaPlayer.Source = null;
+            oldSource?.Dispose();
         }
         var flyout = playbackFlyout;
         playbackFlyout = null;
@@ -560,16 +738,16 @@ public sealed partial class MainWindow : Window
         {
             var file = await StorageFile.GetFileFromPathAsync(call.Path);
             if (version != playbackVersion || closed || button.DataContext as Call != call) return;
-            var media = AudioPlayer().MediaPlayer;
+            var mp = EnsureMediaPlayer();
             playingId = call.Id;
-            player!.Width = Math.Clamp(Root.ActualWidth - 88, 280, 380);
+            var bar = BuildAudioBar(mp);
             var presenterStyle = new Style(typeof(FlyoutPresenter));
-            presenterStyle.Setters.Add(new Setter(Control.PaddingProperty, new Thickness(8, 6, 8, 6)));
+            presenterStyle.Setters.Add(new Setter(Control.PaddingProperty, new Thickness(12, 8, 12, 8)));
             presenterStyle.Setters.Add(new Setter(Control.CornerRadiusProperty, new CornerRadius(10)));
             var flyout = new Flyout
             {
-                Content = player,
-                Placement = Microsoft.UI.Xaml.Controls.Primitives.FlyoutPlacementMode.Bottom,
+                Content = bar,
+                Placement = FlyoutPlacementMode.BottomEdgeAlignedLeft,
                 FlyoutPresenterStyle = presenterStyle
             };
             playbackFlyout = flyout;
@@ -579,8 +757,10 @@ public sealed partial class MainWindow : Window
                 if (playbackFlyout == flyout) StopPlayback();
             };
             flyout.ShowAt(button);
-            media.Source = MediaSource.CreateFromStorageFile(file);
-            media.Play();
+            mp.Source = MediaSource.CreateFromStorageFile(file);
+            mp.Play();
+            SyncPlaybackUi();
+            playbackTimer.Start();
         }
         catch (Exception e) { Message($"Unable to play recording. {e.Message}", InfoBarSeverity.Error); }
     }
