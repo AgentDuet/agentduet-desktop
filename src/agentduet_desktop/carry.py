@@ -1053,6 +1053,7 @@ def register_fallback_recordings(sm, *, current=None) -> bool:
                 )
                 raise
             quarantined = await asyncio.to_thread(_quarantine_fallback_recording, rec, data)
+            counts = _load_fallback_failures()
             counts.pop(rec_id, None)
             _save_fallback_failures(counts)
             logger.error(
