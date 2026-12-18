@@ -30,9 +30,14 @@ that switches it on says so in the file the owner reads.
 
 import array
 import asyncio
+import hashlib
+import json
 import logging
+import os
 import pathlib
 import re
+import secrets
+import threading
 import time
 import wave
 from datetime import datetime
@@ -967,21 +972,149 @@ def save_fallback_recording(rec, data: bytes) -> pathlib.Path:
     return written
 
 
+#: Maximum decode/save attempts for a single server-buffered offline recording before
+#: quarantining its raw bytes locally and acknowledging the server copy to stop retry loops.
+FALLBACK_MAX_DECODE_ATTEMPTS = 3
+
+#: Serializes read-modify-write updates to `fallback-failures.json` across worker threads.
+_FALLBACK_FAILURES_LOCK = threading.Lock()
+
+
+def _fallback_failures_path() -> pathlib.Path:
+    return paths.RUN / "fallback-failures.json"
+
+
+def _failed_recordings_dir() -> pathlib.Path:
+    return paths.RUN / "failed-recordings"
+
+
+def _load_fallback_failures() -> dict[str, int]:
+    path = _fallback_failures_path()
+    try:
+        raw = json.loads(path.read_text(encoding="utf-8"))
+        if isinstance(raw, dict):
+            return {
+                str(k): int(v)
+                for k, v in raw.items()
+                if isinstance(v, int) and not isinstance(v, bool) and v > 0
+            }
+    except (OSError, ValueError, TypeError):
+        pass
+    return {}
+
+
+def _save_fallback_failures(counts: dict[str, int]) -> None:
+    path = _fallback_failures_path()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    # Keep bounded so old entries never grow the file indefinitely.
+    if len(counts) > 500:
+        counts = dict(list(counts.items())[-500:])
+    tmp = path.with_name(f"{path.name}.{os.getpid()}.{secrets.token_hex(6)}.tmp")
+    try:
+        tmp.write_text(json.dumps(counts, indent=2) + "\n", encoding="utf-8")
+        os.replace(tmp, path)
+    except Exception:
+        try:
+            tmp.unlink(missing_ok=True)
+        except OSError:
+            pass
+        raise
+
+
+def _record_fallback_failure(rec_id: str) -> int:
+    """Atomically increment and persist the decode failure count for `rec_id`."""
+    with _FALLBACK_FAILURES_LOCK:
+        counts = _load_fallback_failures()
+        attempts = counts.pop(rec_id, 0) + 1
+        counts[rec_id] = attempts
+        _save_fallback_failures(counts)
+        return attempts
+
+
+def _clear_fallback_failure(rec_id: str) -> None:
+    """Atomically remove `rec_id` from the persistent decode failure tracker."""
+    with _FALLBACK_FAILURES_LOCK:
+        counts = _load_fallback_failures()
+        if rec_id in counts:
+            counts.pop(rec_id, None)
+            _save_fallback_failures(counts)
+
+
+def _quarantine_fallback_recording(rec, data: bytes) -> pathlib.Path:
+    """Save undecodable raw bytes locally so a failed recording is never silently lost."""
+    call_id = str(getattr(rec, "call_id", "") or "").strip()
+    rec_id = str(getattr(rec, "recording_id", "") or "").strip()
+    parts = [p for p in (call_id, rec_id) if p]
+    raw_id = "_".join(dict.fromkeys(parts)) if parts else "unknown"
+    if re.fullmatch(r"[A-Za-z0-9_-]{1,128}", raw_id):
+        safe_id = raw_id
+    else:
+        safe_id = hashlib.sha256(raw_id.encode("utf-8", errors="replace")).hexdigest()[:24]
+    suffix = _fallback_suffix(getattr(rec, "content_type", ""))
+    dest_dir = _failed_recordings_dir()
+    dest_dir.mkdir(parents=True, exist_ok=True)
+    dest = dest_dir / f"{safe_id}{suffix}"
+    part = dest.with_name(f"{dest.name}.{os.getpid()}.{secrets.token_hex(6)}.part")
+    try:
+        part.write_bytes(data)
+        os.replace(part, dest)
+    except Exception:
+        try:
+            part.unlink(missing_ok=True)
+        except OSError:
+            pass
+        raise
+    return dest
+
+
 def register_fallback_recordings(sm, *, current=None) -> bool:
     """Register `@sm.on_call_recording(auto_ack=False)` so offline recordings sync safely.
 
     Acknowledging deletes the server's copy, so `auto_ack=False` is load-bearing: we acknowledge
-    only after `save_fallback_recording` has durably written the recording and its `.txt` header.
+    only after `save_fallback_recording` has durably written the recording and its `.txt` header,
+    or after `FALLBACK_MAX_DECODE_ATTEMPTS` consecutive decode failures (after quarantining the
+    raw bytes locally so corrupt audio does not retry forever on every reconnect).
     """
     if not hasattr(sm, "on_call_recording"):
         return False
 
+    async def _clear_counter_best_effort(rec_id: str) -> None:
+        try:
+            await asyncio.to_thread(_clear_fallback_failure, rec_id)
+        except OSError as exc:
+            logger.warning("fallback recording %s: could not clear retry counter (%s)", rec_id, exc)
+
     async def _on_recording(rec) -> None:
         if current is not None and not current():
             return
-        data = await sm.download_recording(rec.recording_id)
-        await asyncio.to_thread(save_fallback_recording, rec, data)
-        await sm.ack_call_recordings([rec.recording_id])
+        rec_id = str(getattr(rec, "recording_id", "") or "").strip()
+        if not rec_id:
+            logger.warning("fallback recording event missing recording_id — ignoring")
+            return
+        # Network/download errors are NOT counted against decode retries.
+        data = await sm.download_recording(rec_id)
+        try:
+            await asyncio.to_thread(save_fallback_recording, rec, data)
+        except (OSError, ValueError) as exc:
+            attempts = await asyncio.to_thread(_record_fallback_failure, rec_id)
+            if attempts < FALLBACK_MAX_DECODE_ATTEMPTS:
+                logger.warning(
+                    "fallback recording %s: decode/save failed (attempt %d/%d: %s) — will retry",
+                    rec_id, attempts, FALLBACK_MAX_DECODE_ATTEMPTS, exc,
+                )
+                raise
+            quarantined = await asyncio.to_thread(_quarantine_fallback_recording, rec, data)
+            logger.error(
+                "fallback recording %s: failed to decode after %d attempts (%s) — quarantined raw "
+                "audio to %s and acknowledging server copy to stop retry loop",
+                rec_id, attempts, exc, quarantined.name,
+            )
+            await sm.ack_call_recordings([rec_id])
+            await _clear_counter_best_effort(rec_id)
+            return
+
+        await sm.ack_call_recordings([rec_id])
+        await _clear_counter_best_effort(rec_id)
 
     sm.on_call_recording(auto_ack=False)(_on_recording)
     return True
