@@ -856,7 +856,7 @@ def _split_and_align(channels: int, width: int, frames: bytes,
     both = array.array("h")
     both.frombytes(frames)
     if channels == 1:
-        return both, array.array("h", [0] * len(both))
+        return both, array.array("h", [0]) * len(both)
     if channels != 2:
         raise OSError(f"unsupported channel count: {channels}")
     left, right = both[0::2], both[1::2]
@@ -895,11 +895,11 @@ def save_fallback_recording(rec, data: bytes) -> pathlib.Path:
     if not n:
         raise OSError(f"fallback recording {call_id}: decoded audio is empty")
     if len(caller_s) < n:
-        caller_s.extend([0] * (n - len(caller_s)))
+        caller_s.extend(array.array("h", [0]) * (n - len(caller_s)))
     if len(callee_s) < n:
-        callee_s.extend([0] * (n - len(callee_s)))
+        callee_s.extend(array.array("h", [0]) * (n - len(callee_s)))
 
-    stereo = array.array("h", [0] * (2 * n))
+    stereo = array.array("h", [0]) * (2 * n)
     stereo[0::2] = caller_s
     stereo[1::2] = callee_s
 
