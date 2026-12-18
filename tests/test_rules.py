@@ -8351,6 +8351,46 @@ def test_oauth_default_fallback_recording_and_readable_names() -> None:
     ok("SettingsModel reads and posts fallback_recording",
        'cur["fallback_recording"]' in sm_swift and '"fallback_recording"' in sm_swift)
 
+    # 7. Pure-Python Ogg Opus -> CAF remuxing for macOS 14.0+ afconvert compatibility.
+    import struct as _struct
+    from agentduet_desktop import audiofile
+
+    def _ogg_page(pkt: bytes, *, gran: int = 0, seq: int = 0, htype: int = 0) -> bytes:
+        segs = []
+        rem = len(pkt)
+        while rem >= 255:
+            segs.append(255)
+            rem -= 255
+        segs.append(rem)
+        hdr = _struct.pack("<4sBBqIIIB", b"OggS", 0, htype, gran, 1, seq, 0, len(segs))
+        return hdr + bytes(segs) + pkt
+
+    opus_head = _struct.pack("<8sBBHIhB", b"OpusHead", 1, 2, 312, 48000, 0, 0)
+    opus_tags = b"OpusTags" + _struct.pack("<I", 4) + b"test" + _struct.pack("<I", 0)
+    # Valid 20 ms stereo Opus silence packet (CELT FB 20ms stereo, 1 frame = 960 samples).
+    opus_pkt = b"\xfc\xff\xfe"
+    fake_ogg = (
+        _ogg_page(opus_head, gran=0, seq=0, htype=2)
+        + _ogg_page(opus_tags, gran=0, seq=1, htype=0)
+        + _ogg_page(opus_pkt, gran=960, seq=2, htype=0)
+        + _ogg_page(opus_pkt, gran=1920, seq=3, htype=4)
+    )
+    caf_bytes = audiofile._ogg_opus_to_caf(fake_ogg)
+    ok("Ogg Opus remuxes to CAF container header", caf_bytes.startswith(b"caff\x00\x01\x00\x00"))
+    ok("CAF contains desc, pakt, and data chunks with opus format",
+       b"desc" in caf_bytes and b"opus" in caf_bytes and b"pakt" in caf_bytes and b"data" in caf_bytes)
+    bad_ogg = False
+    try:
+        audiofile._ogg_opus_to_caf(b"not an ogg file")
+    except OSError:
+        bad_ogg = True
+    ok("non-Ogg payload is rejected by _ogg_opus_to_caf", bad_ogg)
+    if audiofile._afconvert():
+        ch, rate, width, pcm = audiofile.read_bytes(fake_ogg, suffix=".ogg")
+        eq("macOS afconvert decodes remuxed Ogg Opus to stereo 48kHz 16-bit PCM",
+           (ch, rate, width), (2, 48000, 2))
+        ok("decoded PCM is non-empty", len(pcm) > 0, len(pcm))
+
 
 def main() -> None:
     print("\n  Model-free rules — bounds, conflicts, gates. No API calls, no cost.")
