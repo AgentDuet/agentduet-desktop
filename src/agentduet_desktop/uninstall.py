@@ -4,13 +4,11 @@ macOS HAS NO UNINSTALL CONVENTION. The norm is drag-to-Trash with everything und
 ~/Library left for ever: Dropbox, checked on 2026-09-03, ships no uninstaller at all and leaves
 678 MB behind. For litter that is fine, and nobody asks.
 
-It is not fine for what WE register. Two of our leftovers are breakage rather than litter:
+It is not fine for what WE register. Our login item leftover is breakage rather than litter:
 
   - the login item. Trash the app while "Start at Login" is on and System Settings -> General ->
     Login Items keeps an entry for an app that no longer exists — and nothing can remove it,
     because the only code that could unregister it went into the Trash with the bundle.
-  - the MCP registrations. Three assistants are left configured to launch a binary that is gone,
-    so each one fails at a tool call and blames whatever it was told to run.
 
 Hence the tiers, which are about kind and not about caution:
 
@@ -122,12 +120,6 @@ def survey() -> list[tuple[str, str, str]]:
                      f"{install.VERSIONS_DIR} ({_human(_bytes(install.VERSIONS_DIR))})"))
     if loginitem.MAC_PLIST.is_file():
         rows.append(("registration", "legacy login item", str(loginitem.MAC_PLIST)))
-    if edition.ai():                # the recorder edition registers with no assistant
-        from . import hosts
-        for label, state in hosts.registration():
-            if state == "registered" or state.startswith("registered, but"):
-                rows.append(("registration", f"{label} registration",
-                             "as `%s`" % hosts.SERVER_NAME))
     weights = paths.HOME / "models"
     if weights.is_dir() and any(weights.iterdir()):
         rows.append(("models", "local model weights", f"{weights} ({_human(_bytes(weights))})"))
@@ -181,40 +173,6 @@ def _unregister_login_item(apply: bool) -> list[str]:
     return out
 
 
-def _deregister_assistants(apply: bool) -> list[str]:
-    """Remove only what `connect` wrote: Claude Code and Goose. Nothing else is ours to touch."""
-    out = []
-    if not edition.ai():
-        return out
-    from . import hosts
-    claude = hosts.resolve_bin("claude")
-    if claude:
-        cmd = [claude, "mcp", "remove", hosts.SERVER_NAME, "-s", "user"]
-        if not apply:
-            out.append("    would run: " + " ".join(cmd))
-        else:
-            try:
-                done = subprocess.run(cmd, capture_output=True, text=True, timeout=30)
-                out.append(f"    Claude Code: {'removed' if done.returncode == 0 else 'nothing to remove'}")
-            except (OSError, subprocess.SubprocessError) as exc:
-                out.append(f"    Claude Code: could not run claude: {exc}")
-    if hosts.GOOSE_CONFIG.is_file():
-        try:
-            import yaml
-            cfg = yaml.safe_load(hosts.GOOSE_CONFIG.read_text()) or {}
-            if (cfg.get("extensions") or {}).get(hosts.SERVER_NAME) is None:
-                out.append("    Goose: nothing to remove")
-            elif not apply:
-                out.append(f"    would remove the `{hosts.SERVER_NAME}` extension from {hosts.GOOSE_CONFIG}")
-            else:
-                del cfg["extensions"][hosts.SERVER_NAME]
-                hosts.GOOSE_CONFIG.write_text(yaml.safe_dump(cfg, sort_keys=False))
-                out.append(f"    Goose: removed the `{hosts.SERVER_NAME}` extension")
-        except (OSError, ValueError, ImportError) as exc:
-            out.append(f"    Goose: could not edit {hosts.GOOSE_CONFIG}: {exc}")
-    return out
-
-
 def uninstall(*, models: bool = False, data: bool = False, apply: bool = True) -> str:
     out: list[str] = []
     verb = "" if apply else "would "
@@ -227,9 +185,6 @@ def uninstall(*, models: bool = False, data: bool = False, apply: bool = True) -
 
     out.append(f"  {verb}unregister the login item")
     out += _unregister_login_item(apply)
-
-    out.append(f"  {verb}remove the assistant registrations")
-    out += _deregister_assistants(apply)
 
     out.append(f"  {verb}remove the installed command")
     for p in (install.installed_path(), install.VERSIONS_DIR,

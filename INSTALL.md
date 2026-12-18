@@ -67,21 +67,15 @@ run the new file directly once and let step 1 install it again.
 
 ## Setting it up
 
-Four steps in the browser. Two of them are credentials, which is why they are here and not in a
-chat with your assistant — a key typed into a chat box is sent to a model provider and stored in
+Three steps in the browser. Two of them are credentials, which is why they are here and not in a
+chat with an assistant — a key typed into a chat box is sent to a model provider and stored in
 plain text.
 
-1. **Install** — puts the binary somewhere permanent. Worth doing: your AI assistant is told
-   where to launch the secretary from, and moving the file later breaks that link.
+1. **Install** — puts the binary somewhere permanent so launchers and login items stay valid.
 2. **A model** — paste your key. It is checked with the provider before it is saved, so a wrong
    paste fails here rather than silently later.
 3. **Your number** — the B3 connector. Also checked before saving. You can skip it; everything
    local still works, you just never hear from anyone.
-4. **Your assistant** — registers the secretary with Claude Code, Goose, or whatever you use.
-   **Restart your assistant afterwards** — it starts its tools when it starts.
-
-Then tell your assistant: **"what is my setup status?"** It can do the rest — who you are, what
-you do, what the secretary is allowed to act on. That part is a conversation, not a form.
 
 ---
 

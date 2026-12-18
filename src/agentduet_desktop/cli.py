@@ -137,15 +137,6 @@ def cmd_status(args) -> int:
     from . import shell as _shell
     _w, _wwhy = _shell.window_support()
     print(f"  window   : {'native' if _w else 'browser — ' + _wwhy}")
-
-    if edition.ai():
-        # An assistant is OPTIONAL, and this line says so by omission: nothing is printed when
-        # there is none. It used to read "assistant: NONE found — nothing can drive this
-        # secretary", which was true while the mcp was the only owner surface and became false
-        # the moment setup stopped asking for one.
-        from . import hosts
-        for label, state in hosts.registration():
-            print(f"  assistant: {label} — {state}")
     return 0
 
 
@@ -348,12 +339,6 @@ def cmd_decide(args) -> int:
     return decider.serve_stdin()
 
 
-def cmd_connect(args) -> int:
-    from . import hosts
-    print(hosts.connect(apply=not args.show, install=args.install))
-    return 0
-
-
 def main(argv: list[str] | None = None) -> int:
     from . import version_string
     p = argparse.ArgumentParser(prog="agentduet-desktop", description=__doc__.split("\n")[0])
@@ -424,14 +409,6 @@ def main(argv: list[str] | None = None) -> int:
         t.add_argument("action", choices=["list", "show", "approve", "remove"])
         t.add_argument("name", nargs="?", default="")
         t.set_defaults(fn=cmd_tools)
-
-        c = sub.add_parser("connect",
-                           help="register this secretary with the AI assistants you have")
-        c.add_argument("--show", action="store_true",
-                       help="print what would be done, change nothing")
-        c.add_argument("--install", default="", choices=["", "goose"],
-                       help="install an assistant first (currently: goose)")
-        c.set_defaults(fn=cmd_connect)
 
     # Double-clicked from a file manager there are no arguments and often no terminal, so a
     # usage message would be a window that flashes and vanishes. No arguments therefore means

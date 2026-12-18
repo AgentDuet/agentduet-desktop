@@ -206,7 +206,8 @@ def make_app(token: str) -> web.Application:
     #: output leaking through, so the page gets its own sentence.
     _SETTING_LABEL = {"name": "Your name", "pronoun": "Your pronoun", "phone": "Your phone",
                       "never_say": "The never-say list", "calls": "What happens to a call",
-                      "record_calls": "Call recording", "language": "Language",
+                      "record_calls": "Call recording",
+                      "fallback_recording": "Offline call recording", "language": "Language",
                       "transcription": "Transcription quality",
                       "recordings": "Recordings folder", "thinking": "Thinking",
                       "answer_here": "Answer calls here", "sync_icloud": "Sync to iCloud",
@@ -238,6 +239,10 @@ def make_app(token: str) -> web.Application:
             from . import macperms
             macperms.forget_choice()
             await asyncio.to_thread(_own.recordings_dir)
+        if field == "fallback_recording":
+            # Re-apply trigger conditions on the live session so the change takes effect immediately.
+            from . import secretary_agent as _sa
+            await _sa.apply_trigger_conditions()
         return web.json_response({"ok": True, "message": _saved(field, value)})
 
     async def logo(request):
@@ -489,6 +494,7 @@ def make_app(token: str) -> web.Application:
         # shows what the speech model is actually told, never an empty picker.
         cur["language"] = _own.call_language()
         cur["record_calls"] = _own.record_calls()
+        cur["fallback_recording"] = _own.fallback_recording()
         # As above: the badge on the setup screen means the LINE, not the owner's own number.
         cur["line"] = status.snapshot().get("number", "")
         # PREFILL, WITHOUT THE SECRET. The uuid is an identifier and typing it again is the

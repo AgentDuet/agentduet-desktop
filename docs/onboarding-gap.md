@@ -53,7 +53,7 @@ This is the step where "no more hosting decision" actually got delivered.
 **It no longer asks for an AI assistant** (2026-08-11). Setup used to detect one, offer to
 install Goose, register the mcp and open it. The person this is packaged for does not have a
 coding assistant and should not install one to finish setting up a phone answering service.
-`agentduet-desktop connect` remains for whoever wants it.
+`agentduet-desktop mcp` (`secretary_mcp.py`) remains for manual MCP wiring; auto-registration (`connect`) was removed.
 
 **Missing.** Linux system-library detection is partial, and the Windows install path is untested
 because there is no Windows build to test it with.

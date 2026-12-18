@@ -63,7 +63,7 @@ customer without an assistant would have bought nothing — and they have not.
 
 - **Administration cannot depend solely on the assistant.** The mcp is one route in, never the
   only one. The CLI
-  (`init`, `status`, `connect`) and the site both exist because an owner may have no assistant at
+  (`init`, `status`) and the site both exist because an owner may have no assistant at
   all, and the product still has to be theirs to run.
 - **The tool extension point is a first-class product concern, not a later nicety.** We ship the
   ability to add tools, so the security of tools someone else writes is core work: it is the one
@@ -1036,16 +1036,7 @@ owns. Worth noting Dropbox's own LaunchAgents are for its updater, not its app.
 server, home-directory writes and model download would each have to be granted around. Deferred,
 not rejected.
 
-**AgentDuet Desktop is the product; installing an assistant is optional.** A boundary, because it is easy to
-drift across: we detect, offer, and configure what the owner chooses. If a change ever makes Goose
-required or bundles it, that has crossed this line and needs deciding again.
-
-Within that, **we do offer to install one** — having said "not doing" while shipping the opposite.
-The objection stands (it picks a winner, and makes us a distributor of someone else's CVEs), but
-an assistant is the only *comfortable* way to drive the daemon daily, so "bring your own" is a
-dead end for someone who has never installed one. Not the only way: the CLI exists. Detection wins
-by default. Their prebuilt release, never from git, nothing bundled. **Not Goose Desktop on
-Linux** — deb/rpm only, both need root, and nothing else here does.
+**AgentDuet Desktop is the product; external assistant auto-registration (`hosts.py` / `connect`) was removed.** `secretary_mcp.py` (`agentduet-desktop mcp`) stays for manual MCP wiring, while setup and daily use live in the app itself.
 
 ---
 

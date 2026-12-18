@@ -45,7 +45,7 @@ AI_MODULES = (
     # the secretary: an agent that answers, discloses and acts
     "brain", "secretary_tools", "secretary_mcp", "voice", "canvas", "capabilities", "policy",
     "wasm_host", "toolstore", "asker_actions", "memory", "people", "permissions",
-    "folder_index", "schedule", "identity", "digest", "notify", "run_sim", "hosts",
+    "folder_index", "schedule", "identity", "digest", "notify", "run_sim",
 )
 
 #: Python libraries that are AI runtimes or exist only for one. The recorder build excludes them.
