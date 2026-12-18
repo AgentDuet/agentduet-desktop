@@ -3,11 +3,10 @@
  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
  CloseButtonText="Cancel" RequestedTheme="Dark">
  <StackPanel x:Name="DialogBody" Spacing="16">
-  <StackPanel x:Name="BrowserPage" Spacing="16">
-   <Border Width="60" Height="60" CornerRadius="14" Background="{ThemeResource ControlStrongFillColorDefaultBrush}">
-    <Image Source="ms-appx:///logo.png" Width="44" Height="44" AutomationProperties.Name="AgentDuet"/>
-   </Border>
+  <StackPanel x:Name="BrowserPage" Spacing="14">
+   <Image Source="ms-appx:///logo.png" Width="48" Height="48" HorizontalAlignment="Center" AutomationProperties.Name="AgentDuet"/>
    <TextBlock Text="Sign in to AgentDuet" HorizontalAlignment="Center" Style="{ThemeResource SubtitleTextBlockStyle}"/>
+   <TextBlock Text="Opens your browser to connect your AgentDuet account." HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
    <Button x:Name="BrowserButton" Content="Sign in" HorizontalAlignment="Stretch" Click="OpenBrowser" Style="{ThemeResource AccentButtonStyle}"/>
    <HyperlinkButton Content="Use a connector and API key" HorizontalAlignment="Center" Click="Manual"/>
   </StackPanel>

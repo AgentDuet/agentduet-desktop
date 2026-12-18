@@ -32,6 +32,22 @@ class RecorderWindow(unittest.IsolatedAsyncioTestCase):
         current = await self.client.get("/api/setup/current", headers=self.headers)
         self.assertEqual(Path((await current.json())["carried_dir"]), folder)
 
+    async def test_fallback_recording_setting(self):
+        current = await self.client.get("/api/setup/current", headers=self.headers)
+        self.assertTrue((await current.json())["fallback_recording"])
+        off = await self.client.post("/api/setup/setting",
+                                     json={"field": "fallback_recording", "value": "no"},
+                                     headers=self.headers)
+        self.assertTrue((await off.json())["ok"])
+        current = await self.client.get("/api/setup/current", headers=self.headers)
+        self.assertFalse((await current.json())["fallback_recording"])
+        on = await self.client.post("/api/setup/setting",
+                                    json={"field": "fallback_recording", "value": "yes"},
+                                    headers=self.headers)
+        self.assertTrue((await on.json())["ok"])
+        current = await self.client.get("/api/setup/current", headers=self.headers)
+        self.assertTrue((await current.json())["fallback_recording"])
+
     async def test_windows_release_comparison(self):
         from agentduet_desktop import update
 

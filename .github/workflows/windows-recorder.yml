@@ -64,7 +64,30 @@ jobs:
             Get-Content $errors
             if (!$window.HasExited) { Stop-Process -Id $window.Id }
           }
-      - run: python -m pip install . pyinstaller
+      - name: Verify headless Ogg Opus decoder
+        run: |
+          python -c "
+          import pathlib, struct, subprocess, tempfile, wave
+          def page(pkt, gran=0, seq=0, htype=0):
+              segs = []; rem = len(pkt)
+              while rem >= 255: segs.append(255); rem -= 255
+              segs.append(rem)
+              return struct.pack('<4sBBqIIIB', b'OggS', 0, htype, gran, 1, seq, 0, len(segs)) + bytes(segs) + pkt
+          head = struct.pack('<8sBBHIhB', b'OpusHead', 1, 2, 312, 48000, 0, 0)
+          tags = b'OpusTags' + struct.pack('<I', 4) + b'test' + struct.pack('<I', 0)
+          pkt = b'\xfc\xff\xfe'
+          ogg_data = page(head, 0, 0, 2) + page(tags, 0, 1, 0) + page(pkt, 960, 2, 0) + page(pkt, 1920, 3, 4)
+          with tempfile.TemporaryDirectory() as d:
+              src = pathlib.Path(d) / 'test.ogg'
+              dst = pathlib.Path(d) / 'test.wav'
+              src.write_bytes(ogg_data)
+              subprocess.run(['dist-bin/window/Recorder.exe', '--decode', str(src), str(dst)], check=True)
+              with wave.open(str(dst), 'rb') as w:
+                  assert (w.getnchannels(), w.getframerate(), w.getsampwidth()) == (2, 48000, 2), w.getparams()
+                  assert w.getnframes() > 0
+          print('Ogg Opus decode smoke test OK')
+          "
+      - run: python -m pip install . pyinstaller "pip-licenses<6"
       - run: python tests/test_recorder.py
       - run: python tests/test_windows_recorder.py
       - name: Freeze and audit Recorder
@@ -74,6 +97,7 @@ jobs:
           pyinstaller --noconfirm --distpath dist-bin packaging/agentduet-desktop.spec
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           python packaging/audit-recorder.py dist-bin/agentduet-desktop.exe
+          pip-licenses --format=plain-vertical --with-license-file --no-license-path --ignore-packages agentduet-desktop pyinstaller pyinstaller-hooks-contrib pip-licenses prettytable wcwidth --output-file=dist-bin/THIRD-PARTY-NOTICES.txt
       - name: Sign Recorder executable
         if: inputs.sign
         env:

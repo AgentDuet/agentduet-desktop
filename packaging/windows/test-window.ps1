@@ -64,6 +64,10 @@ try {
         Save-Window 'account'
         (Find-Control 'Recording').GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern).Select()
         $null = Find-Control 'Choose folder'
+        $fallback = Find-Control 'Record calls when offline'
+        if ($fallback.GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern).Current.ToggleState -ne [System.Windows.Automation.ToggleState]::On) {
+            throw 'Record calls when offline did not default to On'
+        }
         Save-Window 'recording-settings'
         (Find-Control 'About').GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern).Select()
         $null = Find-Control 'Check now'

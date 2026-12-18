@@ -28,6 +28,7 @@ import re
 import shutil
 import struct
 import subprocess
+import sys
 import tempfile
 import wave
 
@@ -262,30 +263,48 @@ def _ogg_opus_to_caf(data: bytes) -> bytes:
     return b"caff\x00\x01\x00\x00" + _chunk(b"desc", desc) + _chunk(b"pakt", pakt) + _chunk(b"data", audio_data)
 
 
+def _windows_decoder() -> str | None:
+    """Path to the bundled Windows Recorder executable (which supports `--decode` for Ogg Opus)."""
+    if sys.platform != "win32":
+        return None
+    from . import shell
+    exe = shell._recorder_window()
+    return str(exe) if exe.is_file() else None
+
+
 def read(path: pathlib.Path) -> tuple[int, int, int, bytes]:
     """(channels, rate, sample width, PCM frames) of a kept recording. Raises OSError."""
     suffix = path.suffix.lower()
     if suffix in (".m4a", ".mp3", ".ogg", ".opus"):
         tool = _afconvert()
-        if not tool:
-            raise OSError(f"{path.name}: no decoder on this machine")
-        with tempfile.TemporaryDirectory() as tmp:
-            src = path
-            if suffix in (".ogg", ".opus"):
+        if tool:
+            with tempfile.TemporaryDirectory() as tmp:
+                src = path
+                if suffix in (".ogg", ".opus"):
+                    try:
+                        caf = pathlib.Path(tmp) / "call.caf"
+                        caf.write_bytes(_ogg_opus_to_caf(path.read_bytes()))
+                        src = caf
+                    except OSError:
+                        # Non-Opus Ogg (e.g. Vorbis): let afconvert try directly on macOS 15.4+.
+                        src = path
+                pcm = pathlib.Path(tmp) / "call.wav"
                 try:
-                    caf = pathlib.Path(tmp) / "call.caf"
-                    caf.write_bytes(_ogg_opus_to_caf(path.read_bytes()))
-                    src = caf
-                except OSError:
-                    # Non-Opus Ogg (e.g. Vorbis): let afconvert try directly on macOS 15.4+.
-                    src = path
-            pcm = pathlib.Path(tmp) / "call.wav"
-            try:
-                subprocess.run([tool, "-f", "WAVE", "-d", "LEI16", str(src), str(pcm)],
-                               check=True, capture_output=True, timeout=TIMEOUT_SECONDS)
-            except subprocess.SubprocessError as exc:
-                raise OSError(f"{path.name}: could not decode ({exc})") from exc
-            return _read_wav(pcm)
+                    subprocess.run([tool, "-f", "WAVE", "-d", "LEI16", str(src), str(pcm)],
+                                   check=True, capture_output=True, timeout=TIMEOUT_SECONDS)
+                except subprocess.SubprocessError as exc:
+                    raise OSError(f"{path.name}: could not decode ({exc})") from exc
+                return _read_wav(pcm)
+        if suffix in (".ogg", ".opus") and (win_dec := _windows_decoder()):
+            with tempfile.TemporaryDirectory() as tmp:
+                pcm = pathlib.Path(tmp) / "call.wav"
+                try:
+                    subprocess.run([win_dec, "--decode", str(path), str(pcm)],
+                                   check=True, capture_output=True, timeout=TIMEOUT_SECONDS)
+                except subprocess.SubprocessError as exc:
+                    raise OSError(f"{path.name}: could not decode ({exc})") from exc
+                return _read_wav(pcm)
+        raise OSError(f"{path.name}: no decoder on this machine")
     return _read_wav(path)
 
 

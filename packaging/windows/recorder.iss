@@ -18,7 +18,8 @@ CloseApplications=yes
 [Files]
 Source: "..\..\dist-bin\agentduet-desktop.exe"; DestDir: "{app}"; DestName: "AgentDuet Recorder.exe"; Flags: ignoreversion
 Source: "..\..\dist-bin\window\*"; DestDir: "{app}\window"; Flags: ignoreversion recursesubdirs createallsubdirs
-Source: "..\NOTICE.recorder"; DestDir: "{app}"; DestName: "NOTICE"
+Source: "NOTICE.windows"; DestDir: "{app}"; DestName: "NOTICE"
+Source: "..\..\dist-bin\THIRD-PARTY-NOTICES.txt"; DestDir: "{app}"
 Source: "..\..\LICENSE"; DestDir: "{app}"
 
 [Icons]

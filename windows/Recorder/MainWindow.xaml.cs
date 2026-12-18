@@ -33,7 +33,7 @@ public sealed partial class MainWindow : Window
     private bool agreed, configured;
     private int section;
     private Call[] calls = [];
-    private bool settings, ready, narrowDetail, binding, closed, loadingLogin;
+    private bool settings, ready, narrowDetail, binding, closed, loadingLogin, loadingFallback;
     private MediaPlayerElement? player;
     private int playbackVersion;
     private string? playingId;
@@ -123,8 +123,12 @@ public sealed partial class MainWindow : Window
         }
         OwnerName.Text = First(Text(state, "name"), First(Text(state, "os_name"), "Not set"));
         Number.Text = First(Text(state, "line"), First(Text(state, "phone"), "Unavailable"));
-        NumberRow.Visibility = KeyRow.Visibility = Visible(configured);
-        SignInRow.Visibility = Visible(!configured);
+        bool signedIn = Flag(state["oauth"], "signed_in");
+        NumberRow.Visibility = Visible(configured);
+        SignedInRow.Visibility = SignedInDivider.Visibility = Visible(signedIn);
+        KeyRow.Visibility = KeyDivider.Visibility = Visible(configured && !signedIn);
+        SignInRow.Visibility = SignInDivider.Visibility = Visible(!configured);
+        AccountEmail.Text = First(Text(state["oauth"], "email"), "your account");
         KeyHint.Text = First(Text(state, "key_hint"), "No saved key");
         AccountStatus.Text = Connection.Text = configured ? "Connected" : "Not signed in";
         StatusDot.Visibility = Visibility.Visible;
@@ -134,6 +138,11 @@ public sealed partial class MainWindow : Window
         connectionDialog?.Observe(state);
         Folder.Text = Text(state, "carried_dir");
         ToolTipService.SetToolTip(Folder, Folder.Text);
+        bool fallbackOn = state["fallback_recording"] is null || Flag(state, "fallback_recording");
+        loadingFallback = true;
+        FallbackRecording.IsOn = fallbackOn;
+        FallbackBadge.Text = fallbackOn ? "Default (On)" : "Off";
+        loadingFallback = false;
         loadingLogin = true;
         Login.IsOn = Flag(state, "start_at_login");
         loadingLogin = false;
@@ -143,7 +152,9 @@ public sealed partial class MainWindow : Window
         if (settings && section == 3 && !checkingUpdates)
         {
             var about = await api.Request("about");
-            Version.Text = Text(about, "version");
+            var fullVersion = Text(about, "version");
+            Version.Text = fullVersion.Split(' ', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault() ?? fullVersion;
+            ToolTipService.SetToolTip(Version, fullVersion);
             if (!checkingUpdates) RenderUpdate(about["update"]);
         }
         if (library) await ReadLibrary();
@@ -431,6 +442,30 @@ public sealed partial class MainWindow : Window
     }
     private async void SignIn(object sender, RoutedEventArgs args) => await ShowConnection(false);
     private async void ChangeKey(object sender, RoutedEventArgs args) => await ShowConnection(true);
+
+    private async void SignOut(object sender, RoutedEventArgs args)
+    {
+        var dialog = new ContentDialog
+        {
+            XamlRoot = Root.XamlRoot, Title = "Sign out of AgentDuet?",
+            Content = "Calls stop arriving until you sign in again or enter a key. Your saved recordings are kept.",
+            PrimaryButtonText = "Sign out", CloseButtonText = "Cancel", DefaultButton = ContentDialogButton.Close
+        };
+        if (await dialog.ShowAsync() == ContentDialogResult.Primary)
+            await Act("connector/signout", new {});
+    }
+
+    private async void Disconnect(object sender, RoutedEventArgs args)
+    {
+        var dialog = new ContentDialog
+        {
+            XamlRoot = Root.XamlRoot, Title = "Disconnect from AgentDuet?",
+            Content = "The saved key will be removed. Call recording stops until you sign in or enter a key again. Your saved recordings are kept.",
+            PrimaryButtonText = "Disconnect", CloseButtonText = "Cancel", DefaultButton = ContentDialogButton.Close
+        };
+        if (await dialog.ShowAsync() == ContentDialogResult.Primary)
+            await Act("connector/disconnect", new {});
+    }
     private async void ChooseFolder(object sender, RoutedEventArgs e)
     {
         try
@@ -456,6 +491,12 @@ public sealed partial class MainWindow : Window
         catch (Exception error) { Message(error.Message, InfoBarSeverity.Error); }
     }
     private async void OpenFolder(object sender, RoutedEventArgs e) => await Act("reveal", new { folder = "recordings" });
+    private async void ChangeFallbackRecording(object sender, RoutedEventArgs e)
+    {
+        if (loadingFallback || api == null) return;
+        FallbackBadge.Text = FallbackRecording.IsOn ? "Default (On)" : "Off";
+        await Act("setup/setting", new { field = "fallback_recording", value = FallbackRecording.IsOn ? "yes" : "no" });
+    }
     private async void ChangeLogin(object sender, RoutedEventArgs e) { if (!loadingLogin && api != null) await Act("setup/login-item", new { want = Login.IsOn }); }
     private async void Finish(object sender, RoutedEventArgs e) => await Act("setup/finish", new {});
 
@@ -475,10 +516,12 @@ public sealed partial class MainWindow : Window
     private MediaPlayerElement AudioPlayer()
     {
         if (player != null) return player;
-        var element = new MediaPlayerElement { Height = 104, AreTransportControlsEnabled = true };
-        element.TransportControls.IsCompact = false;
+        var element = new MediaPlayerElement { Height = 48, AreTransportControlsEnabled = true };
+        element.TransportControls.IsCompact = true;
+        element.TransportControls.IsFullWindowButtonVisible = false;
         element.TransportControls.IsZoomButtonVisible = false;
         element.TransportControls.IsSeekBarVisible = true;
+        element.TransportControls.IsVolumeButtonVisible = true;
         element.TransportControls.ShowAndHideAutomatically = false;
         element.SetMediaPlayer(new Windows.Media.Playback.MediaPlayer());
         element.MediaPlayer.MediaFailed += (_, failure) =>
@@ -520,8 +563,16 @@ public sealed partial class MainWindow : Window
             if (version != playbackVersion || closed || button.DataContext as Call != call) return;
             var media = AudioPlayer().MediaPlayer;
             playingId = call.Id;
-            player!.Width = Math.Clamp(Root.ActualWidth - 88, 180, 400);
-            var flyout = new Flyout { Content = player, Placement = Microsoft.UI.Xaml.Controls.Primitives.FlyoutPlacementMode.Bottom };
+            player!.Width = Math.Clamp(Root.ActualWidth - 88, 280, 380);
+            var presenterStyle = new Style(typeof(FlyoutPresenter));
+            presenterStyle.Setters.Add(new Setter(Control.PaddingProperty, new Thickness(8, 6, 8, 6)));
+            presenterStyle.Setters.Add(new Setter(Control.CornerRadiusProperty, new CornerRadius(10)));
+            var flyout = new Flyout
+            {
+                Content = player,
+                Placement = Microsoft.UI.Xaml.Controls.Primitives.FlyoutPlacementMode.Bottom,
+                FlyoutPresenterStyle = presenterStyle
+            };
             playbackFlyout = flyout;
             flyout.Closed += (_, _) =>
             {

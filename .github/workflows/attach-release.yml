@@ -41,6 +41,27 @@ jobs:
           github-token: ${{ secrets.GITHUB_TOKEN }}
           path: artifacts
 
+      # For Windows Recorder releases, explicitly download ONLY the `-signed` artifact so an
+      # unsigned/internal build can never slip through a single-artifact download path.
+      - name: Download signed Windows Recorder installer
+        if: contains(format(',{0},', inputs.platforms), ',windows,') && startsWith(inputs.tag, 'recorder-v')
+        uses: actions/download-artifact@v8
+        with:
+          run-id: ${{ inputs.run_id }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          name: agentduet-recorder-windows-x86_64-signed
+          path: artifacts-win-signed
+
+      - name: Verify signed Windows Recorder installer
+        if: contains(format(',{0},', inputs.platforms), ',windows,') && startsWith(inputs.tag, 'recorder-v')
+        run: |
+          set -euo pipefail
+          EXE="artifacts-win-signed/agentduet-recorder-windows-x86_64-setup.exe"
+          test -f "$EXE" || { echo "::error::missing signed Recorder installer in -signed artifact"; exit 1; }
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq osslsigncode
+          osslsigncode verify -in "$EXE"
+
       - name: Look at what came down
         run: find artifacts -type f -printf "%s\t%p\n" | sort -rn | head -20
 
@@ -76,15 +97,10 @@ jobs:
           done
           if want windows; then
             if [[ "$TAG" == recorder-v* ]]; then
-              for f in artifacts/agentduet-recorder-windows-x86_64-signed/agentduet-recorder-windows-x86_64-setup.exe \
-                       artifacts/agentduet-recorder-windows-x86_64-setup.exe; do
-                cp "$f" "agentduet-recorder-windows-x86_64-setup.exe"
-                FILES+=("agentduet-recorder-windows-x86_64-setup.exe")
-                break
-              done
-              [[ " ${FILES[*]} " == *"agentduet-recorder-windows-x86_64-setup.exe"* ]] || {
-                echo "::error::missing signed Recorder installer"; exit 1;
-              }
+              EXE="artifacts-win-signed/agentduet-recorder-windows-x86_64-setup.exe"
+              test -f "$EXE" || { echo "::error::missing verified signed Recorder installer"; exit 1; }
+              cp "$EXE" "agentduet-recorder-windows-x86_64-setup.exe"
+              FILES+=("agentduet-recorder-windows-x86_64-setup.exe")
             else
               for f in artifacts/agentduet-desktop-windows-x86_64/*/agentduet-desktop.exe \
                        artifacts/agentduet-desktop-windows-x86_64/agentduet-desktop.exe; do
