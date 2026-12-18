@@ -36,6 +36,8 @@ import logging
 import os
 import pathlib
 import re
+import secrets
+import threading
 import time
 import wave
 from datetime import datetime
@@ -974,6 +976,9 @@ def save_fallback_recording(rec, data: bytes) -> pathlib.Path:
 #: quarantining its raw bytes locally and acknowledging the server copy to stop retry loops.
 FALLBACK_MAX_DECODE_ATTEMPTS = 3
 
+#: Serializes read-modify-write updates to `fallback-failures.json` across worker threads.
+_FALLBACK_FAILURES_LOCK = threading.Lock()
+
 
 def _fallback_failures_path() -> pathlib.Path:
     return paths.RUN / "fallback-failures.json"
@@ -988,7 +993,11 @@ def _load_fallback_failures() -> dict[str, int]:
     try:
         raw = json.loads(path.read_text(encoding="utf-8"))
         if isinstance(raw, dict):
-            return {str(k): int(v) for k, v in raw.items() if isinstance(v, int) and v > 0}
+            return {
+                str(k): int(v)
+                for k, v in raw.items()
+                if isinstance(v, int) and not isinstance(v, bool) and v > 0
+            }
     except (OSError, ValueError, TypeError):
         pass
     return {}
@@ -1000,13 +1009,35 @@ def _save_fallback_failures(counts: dict[str, int]) -> None:
     # Keep bounded so old entries never grow the file indefinitely.
     if len(counts) > 500:
         counts = dict(list(counts.items())[-500:])
-    tmp = path.with_name(f"{path.name}.{os.getpid()}.{time.time_ns()}.tmp")
+    tmp = path.with_name(f"{path.name}.{os.getpid()}.{secrets.token_hex(6)}.tmp")
     try:
         tmp.write_text(json.dumps(counts, indent=2) + "\n", encoding="utf-8")
         os.replace(tmp, path)
     except Exception:
-        tmp.unlink(missing_ok=True)
+        try:
+            tmp.unlink(missing_ok=True)
+        except OSError:
+            pass
         raise
+
+
+def _record_fallback_failure(rec_id: str) -> int:
+    """Atomically increment and persist the decode failure count for `rec_id`."""
+    with _FALLBACK_FAILURES_LOCK:
+        counts = _load_fallback_failures()
+        attempts = counts.pop(rec_id, 0) + 1
+        counts[rec_id] = attempts
+        _save_fallback_failures(counts)
+        return attempts
+
+
+def _clear_fallback_failure(rec_id: str) -> None:
+    """Atomically remove `rec_id` from the persistent decode failure tracker."""
+    with _FALLBACK_FAILURES_LOCK:
+        counts = _load_fallback_failures()
+        if rec_id in counts:
+            counts.pop(rec_id, None)
+            _save_fallback_failures(counts)
 
 
 def _quarantine_fallback_recording(rec, data: bytes) -> pathlib.Path:
@@ -1023,12 +1054,15 @@ def _quarantine_fallback_recording(rec, data: bytes) -> pathlib.Path:
     dest_dir = _failed_recordings_dir()
     dest_dir.mkdir(parents=True, exist_ok=True)
     dest = dest_dir / f"{safe_id}{suffix}"
-    part = dest.with_name(f"{dest.name}.{os.getpid()}.{time.time_ns()}.part")
+    part = dest.with_name(f"{dest.name}.{os.getpid()}.{secrets.token_hex(6)}.part")
     try:
         part.write_bytes(data)
         os.replace(part, dest)
     except Exception:
-        part.unlink(missing_ok=True)
+        try:
+            part.unlink(missing_ok=True)
+        except OSError:
+            pass
         raise
     return dest
 
@@ -1044,6 +1078,12 @@ def register_fallback_recordings(sm, *, current=None) -> bool:
     if not hasattr(sm, "on_call_recording"):
         return False
 
+    async def _clear_counter_best_effort(rec_id: str) -> None:
+        try:
+            await asyncio.to_thread(_clear_fallback_failure, rec_id)
+        except OSError as exc:
+            logger.warning("fallback recording %s: could not clear retry counter (%s)", rec_id, exc)
+
     async def _on_recording(rec) -> None:
         if current is not None and not current():
             return
@@ -1056,11 +1096,8 @@ def register_fallback_recordings(sm, *, current=None) -> bool:
         try:
             await asyncio.to_thread(save_fallback_recording, rec, data)
         except (OSError, ValueError) as exc:
-            counts = _load_fallback_failures()
-            attempts = counts.pop(rec_id, 0) + 1
+            attempts = await asyncio.to_thread(_record_fallback_failure, rec_id)
             if attempts < FALLBACK_MAX_DECODE_ATTEMPTS:
-                counts[rec_id] = attempts
-                _save_fallback_failures(counts)
                 logger.warning(
                     "fallback recording %s: decode/save failed (attempt %d/%d: %s) — will retry",
                     rec_id, attempts, FALLBACK_MAX_DECODE_ATTEMPTS, exc,
@@ -1073,16 +1110,11 @@ def register_fallback_recordings(sm, *, current=None) -> bool:
                 rec_id, attempts, exc, quarantined.name,
             )
             await sm.ack_call_recordings([rec_id])
-            counts = _load_fallback_failures()
-            counts.pop(rec_id, None)
-            _save_fallback_failures(counts)
+            await _clear_counter_best_effort(rec_id)
             return
 
-        counts = _load_fallback_failures()
-        if rec_id in counts:
-            counts.pop(rec_id, None)
-            _save_fallback_failures(counts)
         await sm.ack_call_recordings([rec_id])
+        await _clear_counter_best_effort(rec_id)
 
     sm.on_call_recording(auto_ack=False)(_on_recording)
     return True

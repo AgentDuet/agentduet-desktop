@@ -8370,6 +8370,38 @@ def test_oauth_default_fallback_recording_and_readable_names() -> None:
             eq("failure counter cleared after quarantine",
                carry._load_fallback_failures().get("rec-corrupt-1"), None)
 
+            # Transient ack failure on final attempt preserves failure count so next retry acks immediately.
+            class _AckFailSM(_CorruptSM):
+                def __init__(self):
+                    super().__init__()
+                    self.fail_ack = True
+                async def ack_call_recordings(self, ids):
+                    if self.fail_ack:
+                        raise RuntimeError("ack timeout")
+                    await super().ack_call_recordings(ids)
+
+            ack_sm = _AckFailSM()
+            ack_rec = _types.SimpleNamespace(**{**corrupt_rec.__dict__, "recording_id": "rec-corrupt-ack"})
+            carry.register_fallback_recordings(ack_sm)
+            for _ in range(carry.FALLBACK_MAX_DECODE_ATTEMPTS - 1):
+                try:
+                    _aio.run(ack_sm.handler(ack_rec))
+                except (OSError, ValueError):
+                    pass
+            ack_err = False
+            try:
+                _aio.run(ack_sm.handler(ack_rec))
+            except RuntimeError:
+                ack_err = True
+            ok("ack network failure on final attempt raises", ack_err)
+            ok("failure count is preserved when ack fails",
+               (carry._load_fallback_failures().get("rec-corrupt-ack") or 0) >= carry.FALLBACK_MAX_DECODE_ATTEMPTS)
+            ack_sm.fail_ack = False
+            _aio.run(ack_sm.handler(ack_rec))
+            eq("next retry acks immediately once network recovers", ack_sm.acked, ["rec-corrupt-ack"])
+            eq("and clears failure counter after ack succeeds",
+               carry._load_fallback_failures().get("rec-corrupt-ack"), None)
+
     # 5. Readable kept_stem works for both with-line and without-line calls in non-team editions.
     st = "20261218T130500-abc123"
     eq("kept_stem formats incoming call without line",
