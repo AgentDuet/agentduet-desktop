@@ -301,6 +301,28 @@ private struct CallsPane: View {
                 if model.syncICloud && !model.inICloud {
                     Text("This folder is not in iCloud Drive.").foregroundStyle(.secondary)
                 }
+                if Edition.calls {
+                    Toggle(isOn: Binding(
+                        get: { model.fallbackRecording },
+                        set: { model.setFallbackRecording($0) })) {
+                        VStack(alignment: .leading, spacing: 4) {
+                            HStack(spacing: 6) {
+                                Text("Record calls when offline")
+                                Text(model.fallbackRecording ? "Default (On)" : "Off")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                                    .padding(.horizontal, 6)
+                                    .padding(.vertical, 1)
+                                    .background(Capsule().fill(Color.primary.opacity(0.08)))
+                            }
+                            Text("If your device is offline or turned off, calls will still ring your phone as usual. These calls are temporarily and securely recorded on AgentDuet\u{2019}s server for up to 30 days until they are downloaded to this app and removed from the server.")
+                                .font(.callout)
+                                .foregroundStyle(.secondary)
+                                .multilineTextAlignment(.leading)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
+                }
             }
             .confirmationDialog("Sync recordings to iCloud?", isPresented: $confirmICloud.value) {
                 Button("Sync to iCloud") { model.setSyncICloud(true) }

@@ -170,7 +170,7 @@ def environment() -> str:
     host = url.split("://")[-1].split("/")[0]
     # Anything that is not the production host is worth naming in full: the whole point is to
     # notice when an instance is pointed somewhere unexpected.
-    kind = "production" if host.startswith("wss-prod.") else host
+    kind = "production" if (host == "auth.agentduet.com" or host.startswith("wss-prod.")) else host
     return f"{kind} (sign-in)" if oauth.signed_in() else f"{kind} (sign-in available)"
 
 

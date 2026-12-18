@@ -28,6 +28,7 @@ depends on where each of them is. This module records what it is told to record;
 that switches it on says so in the file the owner reads.
 """
 
+import array
 import asyncio
 import logging
 import pathlib
@@ -89,37 +90,50 @@ def stem_of(name: str) -> str:
     return base
 
 
-#: AGENTDUET TEAM'S KEPT NAME (2026-10-23): `2026-10-23_1405_6591234567_to_6567891234_3m12s_<id>`.
-#: Date, time, from, to, length and call id, digits only, so the folder reads without the app.
+#: HUMAN-READABLE KEPT NAME: `2026-10-23_1405_6591234567_to_6567891234_3m12s_<id>` (or
+#: `2026-10-23_1405_in_6591234567_3m12s_<id>` when the local line is unknown). Date, time,
+#: parties/direction, length and call id, so the folder reads clearly in Finder/Explorer while
+#: every reader still extracts the call id (`call_id_of`, `find_kept`).
 _TEAM_STEM = re.compile(r"^\d{4}-\d{2}-\d{2}_\d{4}_.*_(?P<id>[^_]+)$")
 
 
 def call_id_of(stem: str) -> str:
-    """The call id inside a stem: `<stamp>-<id>`, or a team name ending `_<id>`."""
+    """The call id inside a stem: `<stamp>-<id>`, or a readable kept name ending `_<id>`."""
     if m := _TEAM_STEM.match(stem):
         return m["id"]
     return stem.split("-", 1)[1] if "-" in stem else stem
 
 
 def kept_stem(stem: str, row: dict | None, seconds: float) -> str:
-    """The name the owner's copy is saved under: the stem itself, or AgentDuet Team's long form.
+    """The consistent human-readable stem for both `.m4a` and `.txt` kept files.
 
     ONLY THE KEPT FILES TAKE IT. The legs keep `<stamp>-<id>-<leg>.wav`, and every reader finds a
-    kept file by its call id (`find_kept`), so the long name changes nothing that looks one up.
+    kept file by its call id (`find_kept`), so old `<stamp>-<uuid>` files and new readable names
+    coexist seamlessly across Desktop, Recorder and AgentDuet AI.
     """
     from . import edition
-    if edition.name() != edition.TEAM:
-        return stem
     row = row or {}
+    cid = call_id_of(stem)
+    if not cid or "_" in cid:
+        return stem
     try:
         when = datetime.strptime(stem.split("-", 1)[0], "%Y%m%dT%H%M%S").strftime("%Y-%m-%d_%H%M")
     except ValueError:
         return stem
-    other = re.sub(r"\D", "", row.get("caller") or "") or "unknown"
-    line = re.sub(r"\D", "", row.get("line") or "") or "unknown"
-    frm, to = (line, other) if row.get("outgoing") else (other, line)
+    other = re.sub(r"\D", "", row.get("caller") or "")
+    line = re.sub(r"\D", "", row.get("line") or "")
+    is_team = edition.name() == edition.TEAM
+    if not is_team and not other and not line:
+        return stem
     s = max(0, round(seconds))
-    return f"{when}_{frm}_to_{to}_{s // 60}m{s % 60:02d}s_{call_id_of(stem)}"
+    dur = f"{s // 60}m{s % 60:02d}s"
+    if is_team or line:
+        other_part = other or "unknown"
+        line_part = line or "unknown"
+        frm, to = (line_part, other_part) if row.get("outgoing") else (other_part, line_part)
+        return f"{when}_{frm}_to_{to}_{dur}_{cid}"
+    direction = "out" if row.get("outgoing") else "in"
+    return f"{when}_{direction}_{other or 'unknown'}_{dur}_{cid}"
 
 
 def find_kept(folder: pathlib.Path, stem: str) -> pathlib.Path | None:
@@ -820,4 +834,147 @@ def register(sm, *, current=None) -> bool:
                 "merged into one stereo file per call in %s (the legs themselves are working "
                 "files in %s) — inbound AND calls this line places; the agent does not answer "
                 "in this mode", recordings(), legs())
+    return True
+
+
+def _fallback_suffix(content_type: str) -> str:
+    ct = (content_type or "").lower()
+    if "wav" in ct:
+        return ".wav"
+    if "mp4" in ct or "m4a" in ct or "aac" in ct:
+        return ".m4a"
+    if "mp3" in ct or "mpeg" in ct:
+        return ".mp3"
+    return ".ogg"
+
+
+def _split_and_align(channels: int, width: int, frames: bytes,
+                     audio_channels) -> tuple[array.array, array.array]:
+    """Return (caller_samples, callee_samples) as 16-bit signed arrays: caller left, owner right."""
+    if width != 2:
+        raise OSError(f"unsupported PCM sample width: {width}")
+    both = array.array("h")
+    both.frombytes(frames)
+    if channels == 1:
+        return both, array.array("h", [0] * len(both))
+    if channels != 2:
+        raise OSError(f"unsupported channel count: {channels}")
+    left, right = both[0::2], both[1::2]
+    l_role = (getattr(audio_channels, "left", "") or "").strip().lower()
+    r_role = (getattr(audio_channels, "right", "") or "").strip().lower()
+    if l_role == "subscriber" or (r_role == "participant" and l_role != "participant"):
+        return right, left
+    return left, right
+
+
+def save_fallback_recording(rec, data: bytes) -> pathlib.Path:
+    """Decode and save one server-buffered offline recording locally before acknowledging it.
+
+    Writes the kept `.m4a`/`.wav`, `.txt` header and `calls.jsonl` row synchronously so the
+    caller can safely acknowledge (deleting the server copy) only after the recording is durable
+    on disk. In editions with AI enabled, also writes split WAV legs and wakes transcription.
+    """
+    from . import audiofile, calls as _calls, edition, merge, owner as _own, status
+
+    call_id = (getattr(rec, "call_id", "") or getattr(rec, "recording_id", "")).strip()
+    if not call_id:
+        raise ValueError("fallback recording has no call_id or recording_id")
+
+    # DEDUPLICATE: if a previous run saved this call before its ack reached the server, do not
+    # append a duplicate row or overwrite the kept file — return it so the caller can ack cleanly.
+    existing = find_kept(recordings(), f"00000000T000000-{call_id}")
+    if existing and _calls.get(call_id):
+        logger.info("fallback recording %s: already saved as %s", call_id, existing.name)
+        return existing
+
+    channels, rate, width, frames = audiofile.read_bytes(
+        data, suffix=_fallback_suffix(getattr(rec, "content_type", "")))
+    caller_s, callee_s = _split_and_align(
+        channels, width, frames, getattr(rec, "audio_channels", None))
+    n = max(len(caller_s), len(callee_s))
+    if not n:
+        raise OSError(f"fallback recording {call_id}: decoded audio is empty")
+    if len(caller_s) < n:
+        caller_s.extend([0] * (n - len(caller_s)))
+    if len(callee_s) < n:
+        callee_s.extend([0] * (n - len(callee_s)))
+
+    stereo = array.array("h", [0] * (2 * n))
+    stereo[0::2] = caller_s
+    stereo[1::2] = callee_s
+
+    started_ms = getattr(rec, "started_at", 0) or 0
+    ended_ms = getattr(rec, "ended_at", 0) or 0
+    duration_ms = getattr(rec, "duration_ms", 0) or 0
+    started = started_ms / 1000.0 if started_ms else time.time()
+    ended = (ended_ms / 1000.0 if ended_ms
+             else (started + duration_ms / 1000.0 if duration_ms else started + n / float(rate or 1)))
+    stamp = datetime.fromtimestamp(started).strftime("%Y%m%dT%H%M%S")
+    stem = f"{stamp}-{call_id}"
+
+    participant = getattr(rec, "participant", None)
+    other = (getattr(participant, "value", "") if participant is not None else "").strip()
+    line = (getattr(rec, "subscriber_id", "") or "").strip()
+    outgoing = (getattr(rec, "direction", "") or "").strip().lower() == "outgoing"
+    seconds = n / float(rate or 1)
+    if line:
+        status.set_number(line)
+
+    row_hint = {
+        "caller": other,
+        "line": line,
+        "outgoing": outgoing,
+        "started": datetime.fromtimestamp(started).isoformat(timespec="seconds"),
+    }
+    out = recordings() / f"{kept_stem(stem, row_hint, seconds)}{audiofile.extension()}"
+    written = audiofile.write(out, 2, rate, 2, stereo.tobytes())
+    if written is None:
+        raise OSError(f"fallback recording {call_id}: could not write {out}")
+
+    if not _calls.get(call_id):
+        _calls.record(call_id, other, "carried", recordings=[written.name],
+                      note="recorded while offline", outgoing=outgoing,
+                      started=started, at=ended, line=line)
+    merge.write_txt(stem, row=_calls.get(call_id) or row_hint)
+
+    # Full Desktop / AI-enabled editions: split into working WAV legs so the normal transcription
+    # worker transcribes both sides and writes the body below the `.txt` header. Recorder stays
+    # strictly AI-free (no legs, no transcription); AgentDuet AI reads the kept file directly.
+    if edition.ai() and _own.ai_on():
+        legs().mkdir(parents=True, exist_ok=True)
+        for leg_name, samples in (("caller", caller_s), ("callee", callee_s)):
+            final = legs() / f"{stem}-{leg_name}.wav"
+            part = final.with_name(final.name + ".part")
+            with wave.open(str(part), "wb") as w:
+                w.setnchannels(1)
+                w.setsampwidth(2)
+                w.setframerate(rate)
+                w.writeframes(samples.tobytes())
+            final.with_suffix(".start").write_text("0.000\n")
+            part.replace(final)
+        from . import transcribe
+        transcribe.wake()
+
+    logger.info("fallback recording %s: saved %s (%.1fs, %s)",
+                call_id, written.name, seconds, "outgoing" if outgoing else "incoming")
+    return written
+
+
+def register_fallback_recordings(sm, *, current=None) -> bool:
+    """Register `@sm.on_call_recording(auto_ack=False)` so offline recordings sync safely.
+
+    Acknowledging deletes the server's copy, so `auto_ack=False` is load-bearing: we acknowledge
+    only after `save_fallback_recording` has durably written the recording and its `.txt` header.
+    """
+    if not hasattr(sm, "on_call_recording"):
+        return False
+
+    async def _on_recording(rec) -> None:
+        if current is not None and not current():
+            return
+        data = await sm.download_recording(rec.recording_id)
+        await asyncio.to_thread(save_fallback_recording, rec, data)
+        await sm.ack_call_recordings([rec.recording_id])
+
+    sm.on_call_recording(auto_ack=False)(_on_recording)
     return True

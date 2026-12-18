@@ -25,7 +25,10 @@ SETTING_FIELDS = {"name": "Name", "pronoun": "Pronoun", "voice": "Voice",
                   # `carry` starts recording two people. owner.calls() only accepts an exact
                   # match and treats everything else as `answer`, so a typo cannot switch
                   # recording on by accident.
-                  "calls": "Calls", "record_calls": "Record calls", "language": "Language",
+                  "calls": "Calls", "record_calls": "Record calls",
+                  # Whether server fallback records calls while this computer is offline (downloaded
+                  # and deleted once back online). Default on — see owner.fallback_recording().
+                  "fallback_recording": "Fallback recording", "language": "Language",
                   # In carry mode, whether an inbound call rings in the app before it passes
                   # through. Off unless an explicit yes — see owner.answer_here().
                   "answer_here": "Answer here",

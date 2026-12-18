@@ -149,7 +149,7 @@ def _write_wav(path: pathlib.Path, channels: int, rate: int, width: int, frames:
 
 def read(path: pathlib.Path) -> tuple[int, int, int, bytes]:
     """(channels, rate, sample width, PCM frames) of a kept recording. Raises OSError."""
-    if path.suffix.lower() in (".m4a", ".mp3"):           # macOS reads both; it writes AAC only
+    if path.suffix.lower() in (".m4a", ".mp3", ".ogg", ".opus"):
         tool = _afconvert()
         if not tool:
             raise OSError(f"{path.name}: no decoder on this machine")
@@ -162,6 +162,17 @@ def read(path: pathlib.Path) -> tuple[int, int, int, bytes]:
                 raise OSError(f"{path.name}: could not decode ({exc})") from exc
             return _read_wav(pcm)
     return _read_wav(path)
+
+
+def read_bytes(data: bytes, suffix: str = ".ogg") -> tuple[int, int, int, bytes]:
+    """Decode raw audio bytes (e.g. Ogg Opus fallback recording) into PCM frames. Raises OSError."""
+    if not data:
+        raise OSError("empty audio payload")
+    ext = suffix if suffix.startswith(".") else f".{suffix}"
+    with tempfile.TemporaryDirectory() as tmp:
+        src = pathlib.Path(tmp) / f"call{ext}"
+        src.write_bytes(data)
+        return read(src)
 
 
 def _read_wav(path: pathlib.Path) -> tuple[int, int, int, bytes]:

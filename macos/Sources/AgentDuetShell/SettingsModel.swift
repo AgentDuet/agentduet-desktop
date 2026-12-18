@@ -234,6 +234,8 @@ import Foundation
     }
 
     var syncICloud: Bool { cur.bool("sync_icloud") }
+    /// Whether server fallback records calls while this Mac is offline. Default on.
+    var fallbackRecording: Bool { (cur["fallback_recording"] as? Bool) ?? true }
     /// AGENTDUET TEAM'S SWITCH for transcripts and the assistant (owner.ai_on). Always on in the
     /// full app and AgentDuet AI; the recorder has none of it.
     var aiOn: Bool { !Edition.team || cur.bool("ai_on") }
@@ -243,6 +245,15 @@ import Foundation
     func setSyncICloud(_ on: Bool) {
         Task {
             let r = await api.post("/api/setup/setting", ["field": "sync_icloud", "value": on ? "yes" : "no"])
+            await poll()
+            if r["ok"] as? Bool == false { say(.calls, r) } else { notice[.calls] = nil }
+        }
+    }
+
+    func setFallbackRecording(_ on: Bool) {
+        Task {
+            let r = await api.post("/api/setup/setting",
+                                   ["field": "fallback_recording", "value": on ? "yes" : "no"])
             await poll()
             if r["ok"] as? Bool == false { say(.calls, r) } else { notice[.calls] = nil }
         }

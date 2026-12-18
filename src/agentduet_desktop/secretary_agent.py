@@ -35,6 +35,7 @@ from dotenv import load_dotenv
 
 from agentduet import (
     CallAudioConfig,
+    CallFallback,
     IncomingMessage,
     InboundCallMode,
     TriggerConditionsBuilder,
@@ -704,15 +705,10 @@ async def run_channel() -> None:
             calls_on = voice.register(sm, owner_name(), current=current)
             status.set_voice(calls_on)
 
-        builder = (TriggerConditionsBuilder()
-                   .inbound_message(messages_on)
-                   .outbound_message(messages_on))
         if calls_on:
-            builder = builder.inbound_call(InboundCallMode.ALL)
-            # AND THE CALLS THIS LINE PLACES. Without this the connector never announces them,
-            # so `on_outgoing_call` cannot fire however carefully it is registered — the app
-            # simply sees nothing when the owner rings someone from their own phone.
-            builder = builder.outbound_call(True)
+            from . import carry as _carry_fb
+            _carry_fb.register_fallback_recordings(sm, current=current)
+
         # NOT FATAL (2026-08-11). This raised, and the raise killed the whole channel: connect,
         # register, die, retry — forever, with the daemon reporting only "channel unavailable".
         #
@@ -727,16 +723,7 @@ async def run_channel() -> None:
         # ENSURE a state, not a precondition for running — and refusing to answer the phone
         # because we could not re-assert a setting that may already be correct is a worse
         # failure than the one it guards against.
-        try:
-            await sm.setup_trigger_conditions(builder.build())
-            logger.info("trigger conditions set: inbound_message=%s, outbound_message=%s, "
-                        "inbound_call=%s, outbound_call=%s", messages_on, messages_on,
-                        "ALL" if calls_on else "off", calls_on)
-        except Exception as exc:
-            logger.warning(
-                "could not set trigger conditions (%s: %s) — carrying on with whatever the "
-                "connector already has. If nothing arrives, that is the first thing to check.",
-                type(exc).__name__, exc)
+        await apply_trigger_conditions(sm, messages_on, calls_on)
 
         if messages_on:
             asyncio.create_task(drain_outbox())
@@ -751,6 +738,8 @@ async def run_channel() -> None:
 
         logger.info("AgentDuet channel connected — inbound is live")
         status.set_channel("live")
+        global _LIVE_SESSION
+        _LIVE_SESSION = (sm, messages_on, calls_on)
         try:
             # install_signal_handlers=False is REQUIRED, not a preference: shell.py runs this
             # coroutine on a worker thread so pywebview can own the main one, and the SDK's
@@ -767,8 +756,60 @@ async def run_channel() -> None:
             finally:
                 watch.cancel()
         finally:
+            if _LIVE_SESSION and _LIVE_SESSION[0] is sm:
+                _LIVE_SESSION = None
             # run_forever returning is a disconnect, not a shutdown: main() reconnects.
             status.set_channel("retrying", "disconnected")
+
+
+#: Currently connected SessionManager and its (messages_on, calls_on) flags so changing a
+#: trigger-condition setting in Settings (e.g. `fallback_recording`) updates the live connector
+#: immediately without restarting the daemon.
+_LIVE_SESSION = None
+
+
+def build_trigger_conditions(messages_on: bool, calls_on: bool):
+    """Build the connector's TriggerConditions from current owner settings."""
+    from . import owner as _own
+    builder = (TriggerConditionsBuilder()
+               .inbound_message(messages_on)
+               .outbound_message(messages_on))
+    if calls_on:
+        builder = builder.inbound_call(InboundCallMode.ALL)
+        # AND THE CALLS THIS LINE PLACES. Without this the connector never announces
+        # them, so `on_outgoing_call` cannot fire however carefully it is registered.
+        builder = builder.outbound_call(True)
+        # EXPLICIT FALLBACK POLICY: calls always ring through normally when offline,
+        # and server-side offline recording follows `## Fallback recording` (default on).
+        builder = builder.call_fallback(CallFallback.CONNECT_TO_DESTINATION)
+        builder = builder.fallback_recording(_own.fallback_recording())
+    return builder.build()
+
+
+async def apply_trigger_conditions(sm=None, messages_on: bool | None = None,
+                                   calls_on: bool | None = None) -> bool:
+    """Apply trigger conditions to `sm` (or the live session). Never raises."""
+    if sm is None:
+        if not _LIVE_SESSION:
+            return False
+        sm, messages_on, calls_on = _LIVE_SESSION
+    cfg = build_trigger_conditions(bool(messages_on), bool(calls_on))
+    try:
+        await sm.setup_trigger_conditions(cfg)
+        logger.info("trigger conditions set: inbound_message=%s, outbound_message=%s, "
+                    "inbound_call=%s, outbound_call=%s, call_fallback=%s, fallback_recording=%s",
+                    cfg.inbound_message, cfg.outbound_message,
+                    cfg.inbound_call.value if cfg.inbound_call else "off",
+                    cfg.outbound_call,
+                    cfg.call_fallback.value if cfg.call_fallback else "undeclared",
+                    cfg.fallback_recording)
+        return True
+    except Exception as exc:
+        logger.warning(
+            "could not set trigger conditions (%s: %s) — carrying on with whatever the "
+            "connector already has. If nothing arrives, that is the first thing to check.",
+            type(exc).__name__, exc)
+        return False
 
 
 async def _close_when_signed_out(sm, connection=None) -> None:

@@ -167,9 +167,9 @@ two-line script running `src/`, signed ad hoc WITH the hardened runtime and the 
 So the window, menu bar and macOS permissions are the shipped ones, and a page change is still
 only Cmd-R. A browser proves none of what the signed app must earn — above all the microphone.
 Its own bundle id (`.dev`) keeps its permissions apart from the installed app's. It quits the
-installed app and any daemon first, because the shell ATTACHES to whatever already answers. It
-supplies `AGENTDUET_OAUTH_URL` (the public production address) because a signed-in install cannot
-connect without it and the product still ships it unset.
+installed app and any daemon first, because the shell ATTACHES to whatever already answers.
+`oauth.endpoint()` now defaults to `https://auth.agentduet.com` when `AGENTDUET_OAUTH_URL` is
+unset, and `dev-app.sh` still lets `AGENTDUET_OAUTH_URL` override it for non-production testing.
 **To SEE the native window** (for a check, not a browser): get its id with a CoreGraphics window
 list — `CGWindowListCopyWindowInfo`, owner name containing "AgentDuet" — then
 `screencapture -x -o -l<id> out.png`. AppleScript's window id is not the CG one and fails with
@@ -1299,7 +1299,8 @@ reverse it, is in `docs/design.md`, *The model: local, and the machine picks it*
       PKCE, token exchange, refresh-token storage and an ephemeral loopback callback. It was
       exercised against a development environment on 2026-08-31 and against the public production
       endpoint on 2026-09-10 (see the recorder's single-sign-on item above).
-      `AGENTDUET_OAUTH_URL` selects the environment. A missing value hides sign-in; changing it
+      `AGENTDUET_OAUTH_URL` overrides the environment (defaulting to `https://auth.agentduet.com`
+      when unset; an explicit empty value disables sign-in for tests). Changing it
       can provision a different connector, so use a temporary `AGENTDUET_HOME` for experiments
       and check `connector.environment()` before and after an authorized change.
       A successful sign-in does not prove the business account is routed to that connector.
