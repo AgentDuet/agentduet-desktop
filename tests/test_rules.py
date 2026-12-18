@@ -8306,6 +8306,14 @@ def test_oauth_default_fallback_recording_and_readable_names() -> None:
         after_lines = (tmp_home / "calls.jsonl").read_text().splitlines()
         eq("re-offered recording does not duplicate calls.jsonl", len(after_lines), len(before_lines))
 
+        # Unsafe call_id (path traversal) is rejected before touching disk.
+        bad_rec = _types.SimpleNamespace(recording_id="rec-bad", call_id="../../etc/passwd")
+        try:
+            carry.save_fallback_recording(bad_rec, b"")
+            ok("unsafe call_id with path traversal is rejected", False)
+        except ValueError:
+            ok("unsafe call_id with path traversal is rejected", True)
+
         # Deleting the call removes both readable `.m4a` and `.txt`.
         erase.delete_call(rec.call_id)
         ok("delete_call removes both readable audio and txt",

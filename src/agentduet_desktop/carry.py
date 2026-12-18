@@ -877,14 +877,14 @@ def save_fallback_recording(rec, data: bytes) -> pathlib.Path:
     from . import audiofile, calls as _calls, edition, merge, owner as _own, status
 
     call_id = (getattr(rec, "call_id", "") or getattr(rec, "recording_id", "")).strip()
-    if not call_id:
-        raise ValueError("fallback recording has no call_id or recording_id")
+    if not call_id or not re.fullmatch(r"[A-Za-z0-9_-]{1,128}", call_id):
+        raise ValueError("fallback recording has no valid call_id or recording_id")
 
     # DEDUPLICATE: if a previous run saved this call before its ack reached the server, do not
     # append a duplicate row or overwrite the kept file — return it so the caller can ack cleanly.
     existing = find_kept(recordings(), f"00000000T000000-{call_id}")
     if existing and _calls.get(call_id):
-        logger.info("fallback recording %s: already saved as %s", call_id, existing.name)
+        logger.info("fallback recording %s: already saved", call_id)
         return existing
 
     channels, rate, width, frames = audiofile.read_bytes(
@@ -962,8 +962,8 @@ def save_fallback_recording(rec, data: bytes) -> pathlib.Path:
         from . import transcribe
         transcribe.wake()
 
-    logger.info("fallback recording %s: saved %s (%.1fs, %s)",
-                call_id, written.name, seconds, "outgoing" if outgoing else "incoming")
+    logger.info("fallback recording %s: saved (%.1fs, %s)",
+                call_id, seconds, "outgoing" if outgoing else "incoming")
     return written
 
 
