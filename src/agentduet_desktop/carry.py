@@ -1000,18 +1000,21 @@ def _save_fallback_failures(counts: dict[str, int]) -> None:
     # Keep bounded so old entries never grow the file indefinitely.
     if len(counts) > 500:
         counts = dict(list(counts.items())[-500:])
-    tmp = path.with_name(path.name + ".tmp")
+    tmp = path.with_name(f"{path.name}.{os.getpid()}.{time.time_ns()}.tmp")
     tmp.write_text(json.dumps(counts, indent=2) + "\n", encoding="utf-8")
     os.replace(tmp, path)
 
 
 def _quarantine_fallback_recording(rec, data: bytes) -> pathlib.Path:
     """Save undecodable raw bytes locally so a failed recording is never silently lost."""
-    raw_id = (getattr(rec, "call_id", "") or getattr(rec, "recording_id", "") or "").strip()
-    if raw_id and re.fullmatch(r"[A-Za-z0-9_-]{1,128}", raw_id):
+    call_id = str(getattr(rec, "call_id", "") or "").strip()
+    rec_id = str(getattr(rec, "recording_id", "") or "").strip()
+    parts = [p for p in (call_id, rec_id) if p]
+    raw_id = "_".join(dict.fromkeys(parts)) if parts else "unknown"
+    if re.fullmatch(r"[A-Za-z0-9_-]{1,128}", raw_id):
         safe_id = raw_id
     else:
-        safe_id = hashlib.sha256((raw_id or "unknown").encode("utf-8", errors="replace")).hexdigest()[:24]
+        safe_id = hashlib.sha256(raw_id.encode("utf-8", errors="replace")).hexdigest()[:24]
     suffix = _fallback_suffix(getattr(rec, "content_type", ""))
     dest_dir = _failed_recordings_dir()
     dest_dir.mkdir(parents=True, exist_ok=True)
@@ -1056,15 +1059,15 @@ def register_fallback_recordings(sm, *, current=None) -> bool:
                 )
                 raise
             quarantined = await asyncio.to_thread(_quarantine_fallback_recording, rec, data)
-            counts = _load_fallback_failures()
-            counts.pop(rec_id, None)
-            _save_fallback_failures(counts)
             logger.error(
                 "fallback recording %s: failed to decode after %d attempts (%s) — quarantined raw "
                 "audio to %s and acknowledging server copy to stop retry loop",
                 rec_id, attempts, exc, quarantined.name,
             )
             await sm.ack_call_recordings([rec_id])
+            counts = _load_fallback_failures()
+            counts.pop(rec_id, None)
+            _save_fallback_failures(counts)
             return
 
         counts = _load_fallback_failures()

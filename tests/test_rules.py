@@ -8364,7 +8364,7 @@ def test_oauth_default_fallback_recording_and_readable_names() -> None:
             _aio.run(corrupt_sm.handler(corrupt_rec))
             eq("final decode failure acks server copy to stop retry loop",
                corrupt_sm.acked, ["rec-corrupt-1"])
-            qfile = tmp_home / "failed-recordings" / f"{corrupt_rec.call_id}.wav"
+            qfile = tmp_home / "failed-recordings" / f"{corrupt_rec.call_id}_{corrupt_rec.recording_id}.wav"
             ok("quarantined raw bytes exist locally",
                qfile.is_file() and qfile.read_bytes() == b"not-valid-audio-bytes")
             eq("failure counter cleared after quarantine",
