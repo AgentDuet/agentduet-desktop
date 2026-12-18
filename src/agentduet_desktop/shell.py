@@ -258,8 +258,10 @@ def open_window(url: str) -> None:
         except OSError:
             errors = None
         try:
-            subprocess.run([str(executable)], input=url + "\n", encoding="utf-8", cwd=executable.parent,
-                           stdout=subprocess.DEVNULL, stderr=errors or subprocess.DEVNULL, check=True)
+            res = subprocess.run([str(executable)], input=url + "\n", encoding="utf-8", cwd=executable.parent,
+                                 stdout=subprocess.DEVNULL, stderr=errors or subprocess.DEVNULL, check=False)
+            if res.returncode:
+                logger.warning("Recorder window exited with status %s", res.returncode)
         finally:
             if errors is not None:
                 errors.close()

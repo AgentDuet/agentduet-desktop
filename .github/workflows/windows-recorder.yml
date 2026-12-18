@@ -68,11 +68,19 @@ jobs:
         run: |
           python -c "
           import pathlib, struct, subprocess, tempfile, wave
+          def ogg_crc(data):
+              crc = 0
+              for b in data:
+                  crc ^= b << 24
+                  for _ in range(8):
+                      crc = ((crc << 1) ^ 0x04C11DB7) & 0xFFFFFFFF if (crc & 0x80000000) else (crc << 1) & 0xFFFFFFFF
+              return crc
           def page(pkt, gran=0, seq=0, htype=0):
               segs = []; rem = len(pkt)
               while rem >= 255: segs.append(255); rem -= 255
               segs.append(rem)
-              return struct.pack('<4sBBqIIIB', b'OggS', 0, htype, gran, 1, seq, 0, len(segs)) + bytes(segs) + pkt
+              raw = struct.pack('<4sBBqIIIB', b'OggS', 0, htype, gran, 1, seq, 0, len(segs)) + bytes(segs) + pkt
+              return raw[:22] + struct.pack('<I', ogg_crc(raw)) + raw[26:]
           head = struct.pack('<8sBBHIhB', b'OpusHead', 1, 2, 312, 48000, 0, 0)
           tags = b'OpusTags' + struct.pack('<I', 4) + b'test' + struct.pack('<I', 0)
           pkt = b'\xfc\xff\xfe'
@@ -81,7 +89,8 @@ jobs:
               src = pathlib.Path(d) / 'test.ogg'
               dst = pathlib.Path(d) / 'test.wav'
               src.write_bytes(ogg_data)
-              subprocess.run(['dist-bin/window/Recorder.exe', '--decode', str(src), str(dst)], check=True)
+              res = subprocess.run(['dist-bin/window/Recorder.exe', '--decode', str(src), str(dst)], capture_output=True, text=True)
+              assert res.returncode == 0, f'decode failed ({res.returncode}): {res.stderr}'
               with wave.open(str(dst), 'rb') as w:
                   assert (w.getnchannels(), w.getframerate(), w.getsampwidth()) == (2, 48000, 2), w.getparams()
                   assert w.getnframes() > 0
