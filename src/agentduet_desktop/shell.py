@@ -253,9 +253,16 @@ def open_window(url: str) -> None:
     if edition.windows_recorder():
         # The loopback credential never goes on the process command line.
         executable = _recorder_window()
-        with (paths.RUN / "window.log").open("w", encoding="utf-8") as errors:
+        try:
+            errors = (paths.RUN / "window.log").open("a", encoding="utf-8")
+        except OSError:
+            errors = None
+        try:
             subprocess.run([str(executable)], input=url + "\n", encoding="utf-8", cwd=executable.parent,
-                           stdout=subprocess.DEVNULL, stderr=errors, check=True)
+                           stdout=subprocess.DEVNULL, stderr=errors or subprocess.DEVNULL, check=True)
+        finally:
+            if errors is not None:
+                errors.close()
         return
     import webview
     win = webview.create_window(TITLE, url, width=1360, height=900,
