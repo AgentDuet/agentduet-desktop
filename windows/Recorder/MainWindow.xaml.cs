@@ -518,7 +518,7 @@ public sealed partial class MainWindow : Window
         if (player != null) return player;
         var element = new MediaPlayerElement { Height = 48, AreTransportControlsEnabled = true };
         element.TransportControls.IsCompact = true;
-        element.TransportControls.IsFullWindowEnabled = false;
+        element.TransportControls.IsCompactOverlayButtonVisible = false;
         element.TransportControls.IsZoomButtonVisible = false;
         element.TransportControls.IsSeekBarVisible = true;
         element.TransportControls.IsVolumeButtonVisible = true;
