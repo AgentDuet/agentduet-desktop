@@ -926,22 +926,15 @@ def save_fallback_recording(rec, data: bytes) -> pathlib.Path:
         "outgoing": outgoing,
         "started": datetime.fromtimestamp(started).isoformat(timespec="seconds"),
     }
-    out = recordings() / f"{kept_stem(stem, row_hint, seconds)}{audiofile.extension()}"
-    written = audiofile.write(out, 2, rate, 2, stereo.tobytes())
-    if written is None:
-        raise OSError(f"fallback recording {call_id}: could not write {out}")
 
-    if not _calls.get(call_id):
-        _calls.record(call_id, other, "carried", recordings=[written.name],
-                      note="recorded while offline", outgoing=outgoing,
-                      started=started, at=ended, line=line)
-    merge.write_txt(stem, row=_calls.get(call_id) or row_hint)
-
-    # Full Desktop / AI-enabled editions: split into working WAV legs so the normal transcription
-    # worker transcribes both sides and writes the body below the `.txt` header. Recorder stays
-    # strictly AI-free (no legs, no transcription); AgentDuet AI reads the kept file directly.
-    if edition.ai() and _own.ai_on():
+    # WRITE ORDER IS CRASH-SAFE: write working legs (AI editions), then the final audio and `.txt`
+    # header, and record the row in `calls.jsonl` LAST. Because deduplication above treats
+    # `(existing audio, calls.jsonl row)` as "already saved", any crash before the final row
+    # leaves the call incomplete so the next reconnect re-saves everything before acking the server.
+    need_ai = edition.ai() and _own.ai_on()
+    if need_ai:
         legs().mkdir(parents=True, exist_ok=True)
+        pending: list[tuple[pathlib.Path, pathlib.Path]] = []
         for leg_name, samples in (("caller", caller_s), ("callee", callee_s)):
             final = legs() / f"{stem}-{leg_name}.wav"
             part = final.with_name(final.name + ".part")
@@ -951,7 +944,21 @@ def save_fallback_recording(rec, data: bytes) -> pathlib.Path:
                 w.setframerate(rate)
                 w.writeframes(samples.tobytes())
             final.with_suffix(".start").write_text("0.000\n")
+            pending.append((part, final))
+        for part, final in pending:
             part.replace(final)
+
+    out = recordings() / f"{kept_stem(stem, row_hint, seconds)}{audiofile.extension()}"
+    written = audiofile.write(out, 2, rate, 2, stereo.tobytes())
+    if written is None:
+        raise OSError(f"fallback recording {call_id}: could not write {out}")
+
+    merge.write_txt(stem, row=row_hint)
+    if not _calls.get(call_id):
+        _calls.record(call_id, other, "carried", recordings=[written.name],
+                      note="recorded while offline", outgoing=outgoing,
+                      started=started, at=ended, line=line)
+    if need_ai:
         from . import transcribe
         transcribe.wake()
 
