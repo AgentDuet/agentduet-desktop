@@ -3,9 +3,8 @@
 WHY AN INSTALL STEP AT ALL
 
 Without one the binary runs from wherever it was downloaded. That is untidy, and it is also
-WRONG in a way that bites later: `hosts.connect` registers the assistant's launch command using
-the binary's current path. Register from ~/Downloads, then move it, and the MCP server silently
-stops resolving — the owner's assistant loses the secretary and nothing explains why.
+WRONG in a way that bites later: login items and launchers record the binary's current path.
+Install from ~/Downloads, then move it, and they silently stop resolving.
 
 So installing is not tidiness. It is what makes the registered path stable.
 
@@ -50,9 +49,9 @@ APP_ID = "agentduet-desktop"
 #:     in which the binary on PATH is half-written.
 #:  2. Rollback is a symlink flip. For an alpha that ships weekly and will occasionally break,
 #:     that is worth more than the disk it costs.
-#:  3. The path registered with the owner's assistant STAYS VALID. `hosts.connect` records a
-#:     launch command; if that pointed at the versioned file it would go stale on every update
-#:     and the assistant would quietly lose the secretary. It points at the symlink instead.
+#:  3. The stable symlink path STAYS VALID across updates. Login items and launchers point at
+#:     the symlink rather than the versioned file, so an update does not leave them running stale
+#:     code.
 VERSIONS_DIR = pathlib.Path.home() / ".local/share" / APP_ID / "versions"
 
 
@@ -186,9 +185,8 @@ def install() -> str:
         if str(bundle).startswith("/Applications/"):
             return f"Installed — running from {bundle}."
         return (f"Running from {bundle}.\n"
-                f"Drag AgentDuet Desktop to your Applications folder, then open it from there. "
-                f"Until you do, your AI assistant will be told to launch the secretary from "
-                f"this location — and moving it later would break that link.")
+                f"Drag AgentDuet Desktop to your Applications folder, then open it from there "
+                f"so it stays at a stable location.")
 
     src = running_from()
     payload = version_path(build_id())

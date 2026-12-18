@@ -448,7 +448,8 @@ Break one of these and the secretary is a different product.
   setting up a phone answering service. So **setup no longer mentions an assistant** — its step 4
   is "finish", `init` runs the interview by default instead of deferring to the mcp, and `status`
   prints nothing when no assistant is registered rather than "nothing can drive this secretary".
-  `agentduet-desktop connect` remains for whoever wants it, and the 38 mcp tools are unchanged.
+  The 38 mcp tools (`agentduet-desktop mcp` / `secretary_mcp.py`) remain for whoever wants to wire
+  an assistant manually; automatic assistant registration (`hosts.py` / `connect`) was removed.
   **Consequence: the site is load-bearing again, not transitional** — the August onboarding flow
   puts authorisation and WhatsApp verification in it, so something has to render them. The daemon
   must still not exit when it fails to bind.

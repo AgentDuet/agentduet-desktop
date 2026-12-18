@@ -1099,93 +1099,6 @@ def test_login_item() -> None:
        "install.installed_path()" in src)
 
 
-def test_hosts() -> None:
-    """Assistant detection and registration. Model-free: it is paths and process calls."""
-    print("\n  -- hosts: what an assistant is told to launch --")
-    from agentduet_desktop import hosts
-
-    # PATH-INDEPENDENCE. A double-clicked app inherits the desktop session's environment, not the
-    # shell's, and ~/.local/bin is often missing from it — so `shutil.which` found nothing and
-    # step 4 reported "None found" about an installed Claude Code, while registration failed with
-    # "could not run `claude`". Invisible from a terminal, which is why it is pinned here.
-    import os
-    real_path = os.environ.get("PATH", "")
-    tmpbin = TMP / "fakebin"
-    tmpbin.mkdir(parents=True, exist_ok=True)
-    fake = tmpbin / "claude"
-    fake.write_text("#!/bin/sh\n")
-    fake.chmod(0o755)
-    real_extra = hosts.EXTRA_BINS
-    try:
-        os.environ["PATH"] = "/nonexistent"
-        hosts.EXTRA_BINS = [tmpbin]
-        ok("an assistant is found off PATH, where a GUI launch cannot see it",
-           hosts.resolve_bin("claude") == str(fake), hosts.resolve_bin("claude"))
-        ok("and something genuinely absent is still absent",
-           hosts.resolve_bin("no-such-assistant") is None)
-        # The registration path must use the resolved absolute path, not the bare name.
-        src = (pathlib.Path(hosts.__file__)).read_text()
-        ok("registration invokes the resolved path, not the bare command name",
-           '[claude, "mcp", "add"' in src and '["claude", "mcp"' not in src)
-    finally:
-        os.environ["PATH"] = real_path
-        hosts.EXTRA_BINS = real_extra
-
-    cmd = hosts.launch_command()
-    # The dev incantation cannot be registered on an installed machine — no python, no module
-    # path — so a frozen build must register ITSELF. Getting this wrong produces a config that
-    # works on the developer's laptop and nowhere else.
-    ok("from source it launches the module", cmd[1:] == ["-m", "agentduet_desktop.secretary_mcp"], cmd)
-
-    import sys
-    sys.frozen = True                       # pretend to be a PyInstaller build
-    try:
-        ok("frozen, it launches ITSELF with `mcp`", hosts.launch_command()[1:] == ["mcp"],
-           hosts.launch_command())
-        # The registered path must be the SYMLINK when one exists, never the versioned file —
-        # otherwise every update silently breaks the owner's assistant.
-        from agentduet_desktop import install
-        link = install.installed_path()
-        if link.is_symlink() and link.resolve().is_file():
-            ok("it registers the stable symlink, not the versioned payload",
-               hosts.launch_command()[0] == str(link), hosts.launch_command()[0])
-        else:
-            # SAY SO. This check is conditional on the product being installed, and when it is
-            # not it used to vanish from the run — the total dropped by one and nothing said
-            # why. That is indistinguishable from a check being deleted, and it is how the
-            # rename nearly passed unnoticed: `installed_path()` moved to the new binary name,
-            # the old install stopped matching, and the suite just counted one lower.
-            print(f"  SKIP  it registers the stable symlink — {link} is not installed here")
-    finally:
-        del sys.frozen
-
-    # Exercise every host regardless of what is installed on the test machine. A dry run
-    # may describe a command, a config edit, or manual instructions; all are valid.
-    from unittest.mock import patch
-    for found, expected in [
-        ([], "No AI assistant found"),
-        (["Claude Code"], "would run:"),
-        (["Goose"], f"would add a `{hosts.SERVER_NAME}` stdio extension"),
-        (["Cursor"], "Add this to ~/.cursor/mcp.json"),
-        (["Claude Desktop"], "Add this to claude_desktop_config.json"),
-    ]:
-        label = found[0] if found else "no assistant"
-        with patch.object(hosts, "detect", return_value=found), \
-             patch.object(hosts, "resolve_bin", return_value=str(fake)), \
-             patch.object(hosts.subprocess, "run") as run, \
-             patch.object(pathlib.Path, "write_text") as write:
-            text = hosts.connect(apply=False)
-        ok(f"--show describes the next step: {label}", expected in text, text)
-        ok(f"--show runs no command: {label}", not run.called)
-        ok(f"--show writes no config: {label}", not write.called)
-
-    # Real evidence, not a leftover directory: ~/.cursor survived here for months with no
-    # cursor binary, and directory-existence reported an assistant that was not installed.
-    import shutil
-    if shutil.which("cursor") is None and not (hosts.HOME / ".cursor/mcp.json").is_file():
-        ok("a stale ~/.cursor alone does not count as Cursor", "Cursor" not in hosts.detect())
-
-
 def test_setup_mode() -> None:
     """Setup mode: while setup is unfinished the process is the installer, not the daemon.
 
@@ -2311,6 +2224,13 @@ def test_uninstall_tiers() -> None:
              / "main.swift").read_text()
     ok("and the shell answers that flag before becoming an app",
        u.UNREGISTER_FLAG in shell and shell.index(u.UNREGISTER_FLAG) < shell.index("NSApplication.shared"))
+
+    pkg = pathlib.Path(__file__).parent.parent / "src" / "agentduet_desktop"
+    ok("assistant auto-registration (hosts.py) is removed", not (pkg / "hosts.py").exists())
+    ok("secretary_mcp.py is kept for manual MCP usage", (pkg / "secretary_mcp.py").is_file())
+    cli_src = (pkg / "cli.py").read_text()
+    ok("CLI no longer exposes `connect`, while `mcp` stays",
+       'add_parser("connect"' not in cli_src and 'add_parser("mcp"' in cli_src)
 
 
 def test_gpu_offload() -> None:
@@ -5782,7 +5702,7 @@ def test_one_place_decides_the_model_and_hosted_is_quarantined() -> None:
         eq("unquarantined, SECRETARY_MODEL is the model again", llm.current_model(), "claude-sonnet-5")
 
     # NOTHING ELSE READS THE SETTING. Ten call sites each resolved it, with their own defaults.
-    for f in ("assistant.py", "brain.py", "hosts.py", "init.py", "models.py", "web.py", "web_ai.py"):
+    for f in ("assistant.py", "brain.py", "init.py", "models.py", "web.py", "web_ai.py"):
         code = "\n".join(l for l in (src / f).read_text().splitlines()
                          if not l.strip().startswith("#"))
         ok(f"{f} does not read SECRETARY_MODEL itself", 'os.getenv("SECRETARY_MODEL"' not in code)
@@ -8315,7 +8235,6 @@ def main() -> None:
     test_setup_without_a_model()
     test_transcribe_queue()
     test_ring_limit()
-    test_hosts()
     test_setup_mode()
     test_schedule()
     test_a_daemon_does_not_mistake_itself_for_a_predecessor()
