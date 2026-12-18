@@ -8330,6 +8330,46 @@ def test_oauth_default_fallback_recording_and_readable_names() -> None:
         ok("download failure raises so SDK retries later", threw)
         eq("and never acknowledges on failure", fail_sm.acked, [])
 
+        # Decode failure retry cap (#66): retries up to FALLBACK_MAX_DECODE_ATTEMPTS, then
+        # quarantines raw bytes locally and acks the server copy so it stops looping.
+        class _CorruptSM(_FakeSM):
+            async def download_recording(self, recording_id):
+                return b"not-valid-audio-bytes"
+
+        corrupt_sm = _CorruptSM()
+        corrupt_rec = _types.SimpleNamespace(
+            recording_id="rec-corrupt-1",
+            call_id="01fb0000-dead-beef-0000-000000000001",
+            direction="incoming",
+            trigger="offline",
+            subscriber_id="+12025550199",
+            participant=_types.SimpleNamespace(value="+12025550101"),
+            started_at=1766000000000,
+            ended_at=1766000010000,
+            duration_ms=10000,
+            content_type="audio/wav",
+            audio_channels=None,
+        )
+        with _m.patch.object(carry.paths, "RUN", tmp_home):
+            carry.register_fallback_recordings(corrupt_sm)
+            for attempt in range(1, carry.FALLBACK_MAX_DECODE_ATTEMPTS):
+                failed = False
+                try:
+                    _aio.run(corrupt_sm.handler(corrupt_rec))
+                except (OSError, ValueError):
+                    failed = True
+                ok(f"corrupt recording attempt {attempt} raises and retries", failed)
+                eq(f"attempt {attempt} does not ack yet", corrupt_sm.acked, [])
+            # Final attempt quarantines raw bytes and acks to break the retry loop.
+            _aio.run(corrupt_sm.handler(corrupt_rec))
+            eq("final decode failure acks server copy to stop retry loop",
+               corrupt_sm.acked, ["rec-corrupt-1"])
+            qfile = tmp_home / "failed-recordings" / f"{corrupt_rec.call_id}.wav"
+            ok("quarantined raw bytes exist locally",
+               qfile.is_file() and qfile.read_bytes() == b"not-valid-audio-bytes")
+            eq("failure counter cleared after quarantine",
+               carry._load_fallback_failures().get("rec-corrupt-1"), None)
+
     # 5. Readable kept_stem works for both with-line and without-line calls in non-team editions.
     st = "20261218T130500-abc123"
     eq("kept_stem formats incoming call without line",
