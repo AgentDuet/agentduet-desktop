@@ -36,7 +36,7 @@ public sealed partial class MainWindow : Window
     private bool agreed, configured;
     private int section;
     private Call[] calls = [];
-    private bool settings, ready, narrowDetail, binding, closed, loadingLogin, loadingFallback;
+    private bool settings, ready, narrowDetail, binding, closed, loadingLogin, loadingFallback, dialogOpen;
     private MediaPlayer? mediaPlayer;
     private readonly DispatcherTimer playbackTimer = new() { Interval = TimeSpan.FromMilliseconds(200) };
     private int playbackVersion;
@@ -280,12 +280,20 @@ public sealed partial class MainWindow : Window
         if (CompactSections?.SelectedIndex >= 0) Sections.SelectedIndex = CompactSections.SelectedIndex;
     }
 
+    private async Task<ContentDialogResult> ShowDialogAsync(ContentDialog dialog)
+    {
+        if (dialogOpen || closed) return ContentDialogResult.None;
+        dialogOpen = true;
+        try { return await dialog.ShowAsync(); }
+        finally { dialogOpen = false; }
+    }
+
     private async Task<string?> AskName(string title, string value)
     {
         var input = new TextBox { Header = "Name", Text = value };
         var dialog = new ContentDialog { XamlRoot = Root.XamlRoot, Title = title, Content = input,
             PrimaryButtonText = "Save", CloseButtonText = "Cancel", DefaultButton = ContentDialogButton.Primary };
-        return await dialog.ShowAsync() == ContentDialogResult.Primary ? input.Text.Trim() : null;
+        return await ShowDialogAsync(dialog) == ContentDialogResult.Primary ? input.Text.Trim() : null;
     }
 
     private async void EditPerson(object sender, RoutedEventArgs args)
@@ -307,8 +315,8 @@ public sealed partial class MainWindow : Window
         {
             var terms = await api!.Request("terms");
             var body = new TextBlock { Text = Text(terms, key), TextWrapping = TextWrapping.Wrap, IsTextSelectionEnabled = true };
-            await new ContentDialog { XamlRoot = Root.XamlRoot, Title = title,
-                Content = new ScrollViewer { Content = body }, CloseButtonText = "Close" }.ShowAsync();
+            await ShowDialogAsync(new ContentDialog { XamlRoot = Root.XamlRoot, Title = title,
+                Content = new ScrollViewer { Content = body }, CloseButtonText = "Close" });
         }
         catch (Exception e) { Message(e.Message, InfoBarSeverity.Error); }
     }
@@ -444,11 +452,11 @@ public sealed partial class MainWindow : Window
 
     private async Task ShowConnection(bool manual)
     {
-        if (api == null || connectionDialog != null) return;
+        if (api == null || connectionDialog != null || dialogOpen) return;
         try
         {
             connectionDialog = new ConnectionDialog(api, connectorId, manual) { XamlRoot = Root.XamlRoot };
-            await connectionDialog.ShowAsync();
+            await ShowDialogAsync(connectionDialog);
             await Refresh();
         }
         finally { connectionDialog = null; }
@@ -464,7 +472,7 @@ public sealed partial class MainWindow : Window
             Content = "Calls stop arriving until you sign in again or enter a key. Your saved recordings are kept.",
             PrimaryButtonText = "Sign out", CloseButtonText = "Cancel", DefaultButton = ContentDialogButton.Close
         };
-        if (await dialog.ShowAsync() == ContentDialogResult.Primary)
+        if (await ShowDialogAsync(dialog) == ContentDialogResult.Primary)
             await Act("connector/signout", new {});
     }
 
@@ -476,7 +484,7 @@ public sealed partial class MainWindow : Window
             Content = "The saved key will be removed. Call recording stops until you sign in or enter a key again. Your saved recordings are kept.",
             PrimaryButtonText = "Disconnect", CloseButtonText = "Cancel", DefaultButton = ContentDialogButton.Close
         };
-        if (await dialog.ShowAsync() == ContentDialogResult.Primary)
+        if (await ShowDialogAsync(dialog) == ContentDialogResult.Primary)
             await Act("connector/disconnect", new {});
     }
     private async void ChooseFolder(object sender, RoutedEventArgs e)
@@ -521,7 +529,7 @@ public sealed partial class MainWindow : Window
             Content = "Quitting stops recording, including any call in progress. Closing the window lets Recorder continue in the background.",
             PrimaryButtonText = "Quit Recorder", CloseButtonText = "Cancel", DefaultButton = ContentDialogButton.Close
         };
-        if (await dialog.ShowAsync() != ContentDialogResult.Primary) return;
+        if (await ShowDialogAsync(dialog) != ContentDialogResult.Primary) return;
         try { await api!.Request("quit", new {}); Close(); }
         catch (Exception e) { Message(e.Message, InfoBarSeverity.Error); }
     }

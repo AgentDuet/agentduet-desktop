@@ -25,6 +25,7 @@ to the parent.
 import logging
 import os
 import pathlib
+import shlex
 import signal
 import subprocess
 import sys
@@ -121,16 +122,35 @@ def _is_ours(pid: int) -> bool:
 
     So: the executable is named agentduet-desktop (frozen), or argv names our module (from source).
     """
-    if sys.platform == "win32":
-        return bool(getattr(sys, "frozen", False) and
-                    _windows_executable(pid) == pathlib.Path(sys.executable))
-
     def _matches(argv: list[str]) -> bool:
         if not argv:
             return False
-        if os.path.basename(argv[0]).startswith("agentduet-desktop"):
+        if os.path.basename(argv[0]).lower().startswith("agentduet-desktop"):
             return True
-        return any(a == "agentduet_desktop.cli" or a.endswith("/agentduet_desktop/cli.py") for a in argv)
+        return any(
+            a == "agentduet_desktop.cli"
+            or a.replace("\\", "/").endswith("/agentduet_desktop/cli.py")
+            for a in argv
+        )
+
+    if sys.platform == "win32":
+        exe = _windows_executable(pid)
+        if exe is None or exe != pathlib.Path(sys.executable):
+            return False
+        if getattr(sys, "frozen", False):
+            return True
+        try:
+            out = subprocess.run(
+                [
+                    "powershell.exe", "-NoProfile", "-Command",
+                    f"(Get-CimInstance Win32_Process -Filter 'ProcessId={int(pid)}').CommandLine",
+                ],
+                capture_output=True, text=True, timeout=5,
+            )
+            cmdline = out.stdout.strip()
+            return _matches(shlex.split(cmdline, posix=False)) if cmdline else False
+        except (OSError, ValueError, subprocess.SubprocessError):
+            return False
 
     try:
         raw = pathlib.Path(f"/proc/{pid}/cmdline").read_bytes().decode("utf-8", "replace")
