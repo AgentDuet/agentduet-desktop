@@ -1,0 +1,167 @@
+name: Windows Recorder
+on:
+  push:
+    branches: [recorder/supports-windows]
+    paths:
+      - 'windows/**'
+      - 'src/agentduet_desktop/**'
+      - 'tests/test_windows_recorder.py'
+      - 'packaging/agentduet-desktop.spec'
+      - 'packaging/windows/**'
+      - '.github/workflows/windows-recorder.yml'
+  workflow_call:
+  workflow_dispatch:
+    inputs:
+      sign:
+        description: Sign a release candidate with the CI Authenticode certificate
+        type: boolean
+        default: false
+permissions: {}
+
+jobs:
+  build:
+    if: ${{ !inputs.sign || github.ref == 'refs/heads/main' }}
+    runs-on: windows-2022
+    environment: ${{ github.ref == 'refs/heads/main' && 'release' || 'unsigned' }}
+    permissions:
+      contents: read
+    timeout-minutes: 25
+    env:
+      PYTHONUTF8: '1'
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Provision a playback device on the hosted runner
+        timeout-minutes: 4
+        run: ./packaging/windows/test-audio-device.ps1
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+          architecture: x64
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+      - name: Publish native WinUI window
+        run: dotnet publish windows/Recorder/Recorder.csproj -c Release -p:Platform=x64 -o dist-bin/window
+      - name: Launch the published window
+        env:
+          RECORDER_XAML_DIAGNOSTICS: "1"
+        working-directory: dist-bin/window
+        run: |
+          Set-Content "$env:RUNNER_TEMP/window-input" 'http://127.0.0.1:1/?t=fixture'
+          $errors = "$env:RUNNER_TEMP/window-errors"
+          $window = Start-Process ./Recorder.exe -PassThru -RedirectStandardInput "$env:RUNNER_TEMP/window-input" -RedirectStandardError $errors
+          try {
+            for ($i = 0; $i -lt 30; $i++) {
+              $window.Refresh()
+              if ($window.HasExited) { throw "Native startup exited ($($window.ExitCode))" }
+              if ($window.MainWindowTitle -eq 'AgentDuet Recorder') { break }
+              Start-Sleep 1
+            }
+            if ($window.MainWindowTitle -ne 'AgentDuet Recorder') { throw 'No native window' }
+          } finally {
+            Get-Content $errors
+            if (!$window.HasExited) { Stop-Process -Id $window.Id }
+          }
+      - name: Verify headless Ogg Opus decoder
+        run: |
+          python -c "
+          import pathlib, struct, subprocess, tempfile, wave
+          def ogg_crc(data):
+              crc = 0
+              for b in data:
+                  crc ^= b << 24
+                  for _ in range(8):
+                      crc = ((crc << 1) ^ 0x04C11DB7) & 0xFFFFFFFF if (crc & 0x80000000) else (crc << 1) & 0xFFFFFFFF
+              return crc
+          def page(pkt, gran=0, seq=0, htype=0):
+              segs = []; rem = len(pkt)
+              while rem >= 255: segs.append(255); rem -= 255
+              segs.append(rem)
+              raw = struct.pack('<4sBBqIIIB', b'OggS', 0, htype, gran, 1, seq, 0, len(segs)) + bytes(segs) + pkt
+              return raw[:22] + struct.pack('<I', ogg_crc(raw)) + raw[26:]
+          head = struct.pack('<8sBBHIhB', b'OpusHead', 1, 2, 312, 48000, 0, 0)
+          tags = b'OpusTags' + struct.pack('<I', 4) + b'test' + struct.pack('<I', 0)
+          pkt = b'\xfc\xff\xfe'
+          ogg_data = page(head, 0, 0, 2) + page(tags, 0, 1, 0) + page(pkt, 960, 2, 0) + page(pkt, 1920, 3, 4)
+          with tempfile.TemporaryDirectory() as d:
+              src = pathlib.Path(d) / 'test.ogg'
+              dst = pathlib.Path(d) / 'test.wav'
+              src.write_bytes(ogg_data)
+              res = subprocess.run(['dist-bin/window/Recorder.exe', '--decode', str(src), str(dst)], capture_output=True, text=True)
+              assert res.returncode == 0, f'decode failed ({res.returncode}): {res.stderr}'
+              with wave.open(str(dst), 'rb') as w:
+                  assert (w.getnchannels(), w.getframerate(), w.getsampwidth()) == (2, 48000, 2), w.getparams()
+                  assert w.getnframes() > 0
+          print('Ogg Opus decode smoke test OK')
+          "
+      - run: python -m pip install . pyinstaller "pip-licenses<6"
+      - run: python tests/test_recorder.py
+      - run: python tests/test_windows_recorder.py
+      - name: Freeze and audit Recorder
+        env:
+          AGENTDUET_EDITION: recorder
+        run: |
+          pyinstaller --noconfirm --distpath dist-bin packaging/agentduet-desktop.spec
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          python packaging/audit-recorder.py dist-bin/agentduet-desktop.exe
+          pip-licenses --format=plain-vertical --with-license-file --no-license-path --ignore-packages agentduet-desktop pyinstaller pyinstaller-hooks-contrib pip-licenses prettytable wcwidth --output-file=dist-bin/THIRD-PARTY-NOTICES.txt
+      - name: Sign Recorder executable
+        if: inputs.sign
+        env:
+          WINDOWS_CERT_PFX: ${{ secrets.WINDOWS_CERT_PFX }}
+          WINDOWS_CERT_PASSWORD: ${{ secrets.WINDOWS_CERT_PASSWORD }}
+        run: |
+          ./packaging/windows/sign.ps1 dist-bin/agentduet-desktop.exe
+          ./packaging/windows/sign.ps1 dist-bin/window/Recorder.exe
+      - name: Assemble per-user installer
+        run: |
+          $version = python -c "from importlib.metadata import version; print(version('agentduet-desktop'))"
+          & "${env:ProgramFiles(x86)}/Inno Setup 6/ISCC.exe" "/DAppVersion=$version" packaging/windows/recorder.iss
+      - name: Sign installer
+        if: inputs.sign
+        env:
+          WINDOWS_CERT_PFX: ${{ secrets.WINDOWS_CERT_PFX }}
+          WINDOWS_CERT_PASSWORD: ${{ secrets.WINDOWS_CERT_PASSWORD }}
+        run: ./packaging/windows/sign.ps1 dist-installer/agentduet-recorder-windows-x86_64-setup.exe
+      - name: Install and boot under a fresh profile directory
+        run: |
+          $installer = (Get-ChildItem dist-installer/*.exe).FullName
+          $dir = Join-Path $env:RUNNER_TEMP 'Recorder installed'
+          $p = Start-Process $installer -ArgumentList "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /DIR=`"$dir`"" -Wait -PassThru
+          if ($p.ExitCode) { throw "Installer failed ($($p.ExitCode))" }
+          $env:AGENTDUET_HOME = Join-Path $env:RUNNER_TEMP 'Recorder smoke'
+          $p = Start-Process "$dir/AgentDuet Recorder.exe" -ArgumentList 'run --headless --no-channel' -PassThru
+          try {
+            for ($i=0; $i -lt 60; $i++) {
+              if ($p.HasExited) { throw 'Recorder exited during startup' }
+              if (Test-Path "$env:AGENTDUET_HOME/run/site-url") { break }
+              Start-Sleep 1
+            }
+            $url = Get-Content "$env:AGENTDUET_HOME/run/site-url" -Raw
+            $page = Invoke-WebRequest $url.Trim()
+            powershell.exe -NoProfile -ExecutionPolicy Bypass -File ./packaging/windows/test-window.ps1 -InstallDir $dir
+            if ($LASTEXITCODE) { throw "Native window check failed" }
+            if ($page.Content -notmatch '<title>AgentDuet Recorder</title>') { throw 'Recorder page missing' }
+          } finally { taskkill /pid $p.Id /t /f }
+          $env:AGENTDUET_EDITION = 'recorder'
+          python packaging/windows/seed-playback.py
+          if ($LASTEXITCODE) { throw "Fixture generation failed" }
+          $upgrade = Start-Process $installer -ArgumentList "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /DIR=`"$dir`"" -Wait -PassThru
+          if ($upgrade.ExitCode) { throw "Reinstall failed" }
+          powershell.exe -NoProfile -ExecutionPolicy Bypass -File ./packaging/windows/test-window.ps1 -InstallDir $dir -Library
+          if ($LASTEXITCODE) { throw "Native library check failed" }
+          $u = Start-Process "$dir/unins000.exe" -ArgumentList '/VERYSILENT /NORESTART' -Wait -PassThru
+          if ($u.ExitCode -or !(Test-Path "$env:AGENTDUET_HOME/run/web-token")) { throw 'Uninstall failed or removed instance data' }
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: windows-recorder-screens
+          path: ${{ runner.temp }}/Recorder screens/*.png
+          if-no-files-found: ignore
+      - uses: actions/upload-artifact@v7
+        with:
+          name: agentduet-recorder-windows-x86_64-${{ inputs.sign && 'signed' || 'internal' }}
+          path: dist-installer/*.exe
+          if-no-files-found: error

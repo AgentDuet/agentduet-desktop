@@ -1,0 +1,49 @@
+AgentDuet Recorder (Windows)
+Copyright 2026 B3Networks Pte Ltd
+
+This product includes software developed at B3Networks Pte Ltd.
+
+Licensed under the Apache License, Version 2.0 (the "License"); you may not use
+this file except in compliance with the License. You may obtain a copy of the
+License at
+
+    http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software distributed
+under the License is distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR
+CONDITIONS OF ANY KIND, either express or implied. See the License for the
+specific language governing permissions and limitations under the License.
+
+--------------------------------------------------------------------------------
+
+Binary distributions of AgentDuet Recorder for Windows bundle third-party
+components under their own licences:
+
+1. Python Runtime & Python Packages
+   - Python 3.12 runtime (Python Software Foundation License Version 2).
+   - Third-party Python packages installed at build time: their full licence and
+     notice texts are in THIRD-PARTY-NOTICES.txt in this installation folder.
+
+2. Microsoft .NET 8 Runtime
+   - Copyright (c) .NET Foundation and Contributors.
+   - Licensed under the MIT License.
+   - https://github.com/dotnet/runtime/blob/main/LICENSE.TXT
+
+3. Microsoft Windows App SDK (WinUI 3 & WebView2 Components)
+   - Copyright (c) Microsoft Corporation. All rights reserved.
+   - Redistributed under the Microsoft Software License Terms for Microsoft
+     Windows App SDK.
+   - https://www.nuget.org/packages/Microsoft.WindowsAppSDK.WinUI/1.8.260803003/license
+
+4. Concentus & Concentus.Oggfile (Ogg Opus Decoding)
+   - Concentus: Copyright (c) Xiph.Org Foundation, Skype Limited, CSIRO,
+     Microsoft Corporation, Jean-Marc Valin, Gregory Maxwell, Mark Borgerding,
+     Timothy B. Terriberry, Logan Stromberg. Licensed under the BSD 3-Clause
+     License.
+   - Concentus.Oggfile: Copyright (c) Logan Stromberg, Andrew Ward. Licensed
+     under the MIT License.
+
+5. Inno Setup Installer Runtime
+   - Copyright (c) 1997-2026 Jordan Russell. Portions Copyright (c) 2000-2026
+     Martijn Laan. All rights reserved.
+   - Licensed under the Inno Setup License (Modified BSD).
