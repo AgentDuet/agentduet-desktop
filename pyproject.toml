@@ -10,13 +10,13 @@ license = "Apache-2.0"
 license-files = ["LICENSE", "NOTICE"]
 requires-python = ">=3.12"   # the SDK requires 3.12
 dependencies = [
-  # >=1.1.0b1 IS REQUIRED, and the prerelease marker is load-bearing. `1.1.0b1`+ is what
-  # carries Network.DDUET / DduetMessage / SendDduetMessage, and secretary_agent.py
-  # imports SendDduetMessage AT MODULE LEVEL — so on 1.0.0 the daemon cannot boot at
-  # all ("cannot import name 'SendDduetMessage'"). PyPI still serves 1.0.0 as latest,
-  # so a plain >=1.0.0 resolved a clean install to exactly that build. Naming a
-  # prerelease here is what lets pip consider the 1.1.0b* line.
-  "agentduet>=1.1.0b8",      # released SDK: TELCO + WhatsApp + DDUET (b7: from_address/to_address, subscriber_id; b8: DDUET handover, faster reconnect)
+  # AT LEAST 1.1: it carries Network.DDUET / DduetMessage / SendDduetMessage, and
+  # secretary_agent.py imports SendDduetMessage AT MODULE LEVEL — so on 1.0.0 the daemon
+  # cannot boot at all ("cannot import name 'SendDduetMessage'").
+  # BELOW 2: SDK 2.0 removes `subscriber_id`, which every call and message here reads.
+  # NO BETA IN THE RANGE: naming one (it was >=1.1.0b8) lets pip install any newer beta, so a
+  # clean install took 1.2.0b2 and would have taken the first 2.0 beta.
+  "agentduet>=1.1,<2",       # TELCO + WhatsApp + DDUET
   "aiohttp>=3.9",            # the local owner site
   "python-dotenv>=1.0",      # reads $AGENTDUET_HOME/.env
   "pyyaml>=6.0",           # writing Goose's config.yaml — YAML needs a real parser

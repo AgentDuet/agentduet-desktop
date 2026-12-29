@@ -112,7 +112,7 @@ jobs:
         with:
           python-version: "3.12"      # the floor the SDK requires
 
-      # The SDK comes from PyPI now (the 1.1.0b* line — see the pin below). It used to be a wheel
+      # The SDK comes from PyPI now (stable 1.x — see the pin below). It used to be a wheel
       # committed under vendor/, because the DDUET channel lived only on a branch of a PRIVATE
       # repo that CI cannot clone — a private repo's Actions "access" setting governs actions
       # and reusable workflows, not `git clone`. Dropping DDUET for WhatsApp removed the need
@@ -129,7 +129,7 @@ jobs:
         env:
           PIP_CONSTRAINT: ${{ runner.os == 'macOS' && 'requirements.txt' || '' }}
         run: |
-          pip install "agentduet>=1.1.0b1"
+          pip install "agentduet>=1.1,<2"
           pip install ".[ui]" pyinstaller
 
       - name: Install
@@ -137,10 +137,10 @@ jobs:
         env:
           PIP_CONSTRAINT: ${{ runner.os == 'macOS' && 'requirements.txt' || '' }}
         run: |
-          # >=1.1.0b1, not >=1.0.0: the daemon imports SendDduetMessage at module level
-          # and PyPI still serves 1.0.0 as latest, so the old pin built a binary whose
-          # `run` died on an ImportError while `status` stayed perfectly healthy.
-          pip install "agentduet>=1.1.0b1"
+          # At least 1.1: the daemon imports SendDduetMessage at module level, and a binary built
+          # on 1.0.0 had a `run` that died on an ImportError while `status` stayed perfectly
+          # healthy. Below 2, and no beta in the range: see pyproject.toml.
+          pip install "agentduet>=1.1,<2"
           # Voice. A different org (AgentDuet) but PUBLIC, so no credentials. Without this the
           # binary starts fine and silently cannot answer calls: voice.available() catches the
           # ImportError and reports "voice not enabled", which reads as a config problem.

@@ -1244,6 +1244,8 @@ reverse it, is in `docs/design.md`, *The model: local, and the machine picks it*
       `agentduet>=1.0.0` resolves a clean install to a version with no DDUET at all. Our build
       venv has `1.1.0b3` only because it was installed explicitly. Pin it before relying on the
       channel — the failure is silent absence, not an error.
+      **UPDATE 2026-12-29: closed.** 1.1 is stable and has DDUET, so we ask for `agentduet>=1.1,<2`.
+      SDK 2.0 removes `subscriber_id`; moving to it is a change of its own.
 - [ ] **Windows binary.** Intel Mac was DROPPED 2026-08-04: `macos-13` is retired so the job
       never started, and a queued job holds its whole run open — finished builds looked
       unfinished for hours. A pre-2020 Mac cannot run our build; check the chip before sending.
