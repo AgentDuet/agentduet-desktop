@@ -7425,6 +7425,13 @@ def test_build_lock_and_floor() -> None:
         ok("and each pin is inside pyproject's range", not wrong, wrong)
     except ImportError:
         pass                                   # `packaging` is not everywhere; the names still count
+    # THE SDK STAYS BELOW 2 (2026-12-29): 2.0 removes `subscriber_id`, which carrying a call reads.
+    # Naming a beta in the range is what lets pip install one, so no range may do that either.
+    sdk = {f: _re.findall(r"""(?m)^[^#\n]*?["']?\bagentduet((?:[<>=!~]=?[^"'\s,]+,?)+)""", (root / f).read_text())
+           for f in ("pyproject.toml", "packaging/requirements.in", ".github/workflows/build.yml")}
+    ok("every place that asks for the SDK takes a stable 1.x, never 2.0 and never a beta",
+       [len(v) for v in sdk.values()] == [1, 1, 2]
+       and all(s == ">=1.1,<2" for v in sdk.values() for s in v), sdk)
     ok("the git dependency is pinned to a commit",
        _re.search(r"agentduet-adapters @ git\+\S+@[0-9a-f]{40}", (root / "requirements.txt").read_text()))
     build = (root / ".github/workflows/build.yml").read_text()

@@ -109,7 +109,9 @@ connector, credentials or recordings as test fixtures.
 
 `pyproject.toml` is the dependency authority. A clean install must include the SDK's DDUET
 message types, not merely the earlier voice and WhatsApp types. This is why the dependency
-includes a prerelease floor; an older SDK once made daemon startup fail at import time.
+asks for at least 1.1; an older SDK once made daemon startup fail at import time. It also stays
+below 2, because SDK 2.0 removes `subscriber_id`, which the call and message code reads. The range
+names no beta, because pip then installs newer betas too.
 
 Use the supported `AGENTDUET_BASE_URL` / `SessionManagerConfig.base_url` configuration for an
 explicit test environment. The SDK supplies the production default. Do not replace these API
