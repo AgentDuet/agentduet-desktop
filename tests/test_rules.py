@@ -7428,13 +7428,16 @@ def test_build_lock_and_floor() -> None:
     # THE SDK STAYS BELOW 2 (2026-12-29): 2.0 removes `subscriber_id`, which carrying a call reads.
     # Naming a beta in the range is what lets pip install one, so no range may do that either.
     sdk = {f: _re.findall(r"""(?m)^[^#\n]*?["']?\bagentduet((?:[<>=!~]=?[^"'\s,]+,?)+)""", (root / f).read_text())
-           for f in ("pyproject.toml", "packaging/requirements.in", ".github/workflows/build.yml")}
+           for f in ("pyproject.toml", "packaging/requirements.in")}
     ok("every place that asks for the SDK takes a stable 1.x, never 2.0 and never a beta",
-       [len(v) for v in sdk.values()] == [1, 1, 2]
+       [len(v) for v in sdk.values()] == [1, 1]
        and all(s == ">=1.1,<2" for v in sdk.values() for s in v), sdk)
     ok("the git dependency is pinned to a commit",
        _re.search(r"agentduet-adapters @ git\+\S+@[0-9a-f]{40}", (root / "requirements.txt").read_text()))
     build = (root / ".github/workflows/build.yml").read_text()
+    # The app brings its own SDK. A version repeated here has to be changed here too.
+    ok("the build workflow does not install the SDK by itself",
+       not _re.search(r"""(?m)^[^#\n]*pip install[^#\n]*["'\s]agentduet(?![\w-])""", build))
     ok("the build installs under the lock (pip constraints, so the recorder still gets no AI)",
        build.count("PIP_CONSTRAINT: ${{ runner.os == 'macOS' && 'requirements.txt' || '' }}") == 2)
     ok("the adapters are installed from the lock's own pinned address (pip refuses two URLs)",
